@@ -35,9 +35,11 @@ enum class PickupArm { Upper, Lower };
 /// One corner's pushrod or damper, the way it is laid out on a car:
 ///
 /// - the **inboard** end on the chassis at a given height -- found by looking
-///   inboard from the ball joint at that height until the chassis is hit, and
-///   stood off it by a clearance; with a rocker it is the rocker's pushrod arm,
-///   placed by Linkage > Rocker;
+///   inboard at that height, from beside the ball joint shifted fore or aft,
+///   until the chassis is hit, and stood off it by a clearance; where that
+///   finds no chassis (or there is none) it goes at a set distance from the
+///   centreline instead. With a rocker it is the rocker's pushrod arm, placed
+///   by Linkage > Rocker;
 /// - the **outboard** end on the line from the chosen ball joint to the inboard
 ///   end, a given distance inboard of the ball joint in y -- or, when it is not
 ///   to point at the ball joint, anywhere: an offset from the ball joint in x,
@@ -51,8 +53,12 @@ struct PushrodDesign {
     PickupArm arm = PickupArm::Upper;
     double inboardHeight = 450.0; ///< z of the chassis end, mm
     double clearance = 0.0;       ///< how far the chassis end stands off the chassis, mm
-    /// Where the chassis end goes across the car when there is no chassis to
-    /// find, as a distance from the centreline (the far side mirrored).
+    /// How far forward of the ball joint the chassis end is, mm. Its other two
+    /// coordinates are the chassis's and the height's.
+    double inboardShiftX = 0.0;
+    /// Where the chassis end goes across the car when there is no chassis, or
+    /// the look inboard misses it, as a distance from the centreline (the far
+    /// side mirrored).
     double inboardY = 150.0;
     double outboardOffset = 40.0; ///< inboard of the ball joint in y, mm
     /// Put the outboard end at outboardShift from the ball joint instead of on
@@ -75,6 +81,9 @@ struct PushrodPoints {
     Vec3 inboard;  ///< the chassis end, or the rocker's pushrod arm
     Vec3 damperEye;              ///< InlineDamper: where pushrod and damper meet
     bool inboardOnChassis = false; ///< found on the imported chassis, not set by inboardY
+    /// Something the user should know that did not stop the layout: the look
+    /// inboard missed the chassis, so the chassis end went at inboardY.
+    QString warning;
 };
 
 /// The points @p design gives, from @p ballJoint and -- with a rocker --

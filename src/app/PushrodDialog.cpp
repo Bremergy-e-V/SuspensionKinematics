@@ -67,9 +67,10 @@ PushrodDialog::PushrodDialog(const std::vector<PushrodDesign>& stored, const Lin
 
     auto* intro = new QLabel(
         tr("How each corner's spring is worked, and where its ends go. Without a rocker the "
-           "chassis end is found on the chassis at the height given -- looking inboard from the "
-           "ball joint -- and stood off it by the clearance; with no chassis imported it goes "
-           "at the distance from the centreline given instead. The outboard end goes on the "
+           "chassis end is found on the chassis at the height given -- looking inboard from beside "
+           "the ball joint, shifted forward by the amount given -- and stood off it by the "
+           "clearance; where that finds no chassis, or none is imported, it goes at the "
+           "distance from the centreline given instead. The outboard end goes on the "
            "line from the ball joint to the chassis end, the offset inboard of the ball joint "
            "-- with a rocker the line runs to the rocker's pushrod arm -- or, when it is not to "
            "point at the ball joint, at an offset of your own from it."),
@@ -124,8 +125,10 @@ QWidget* PushrodDialog::buildColumns(const std::vector<PushrodDesign>& stored)
     auto* grid = new QWidget(this);
     auto* layout = new QGridLayout(grid);
     const QStringList rows = { tr("Layout"),        tr("Ball joint"),
-                               tr("Chassis end height"), tr("Clearance to chassis"),
-                               tr("Without a chassis, from centreline"),
+                               tr("Chassis end height"),
+                               tr("Chassis end, forward of the ball joint (x)"),
+                               tr("Clearance to chassis"),
+                               tr("Where no chassis is hit, from centreline"),
                                tr("Outboard end"),
                                tr("On the line, inboard of the ball joint"),
                                tr("Offset from the ball joint, forward (x)"),
@@ -153,10 +156,15 @@ QWidget* PushrodDialog::buildColumns(const std::vector<PushrodDesign>& stored)
         column.arm->setCurrentIndex(seed.arm == PickupArm::Lower ? 1 : 0);
         column.height = spin(seed.inboardHeight, -2000.0, 3000.0,
                              tr("The height the chassis end is looked for at."));
+        column.inboardX = spin(seed.inboardShiftX, -1000.0, 1000.0,
+                               tr("How far forward of the ball joint the chassis end goes. "
+                                  "Across the car and up it is set by the chassis and the "
+                                  "height."));
         column.clearance = spin(seed.clearance, 0.0, 500.0,
                                 tr("How far the chassis end stands off the chassis surface."));
         column.inboardY = spin(seed.inboardY, 0.0, 2000.0,
-                               tr("Used only when there is no chassis to find the end on."));
+                               tr("Used when there is no chassis, or when looking inboard at the "
+                                  "height given misses it -- below the floor, say."));
         column.offset = spin(seed.outboardOffset, 0.0, 1000.0,
                              tr("How far inboard of the ball joint, across the car, the outboard "
                                 "end goes on its line."));
@@ -178,7 +186,7 @@ QWidget* PushrodDialog::buildColumns(const std::vector<PushrodDesign>& stored)
 
         layout->addWidget(column.used, 0, col);
         QWidget* fields[] = { column.layout,       column.arm,    column.height,
-                              column.clearance,    column.inboardY, column.outboardMode,
+                              column.inboardX,     column.clearance,    column.inboardY, column.outboardMode,
                               column.offset,       column.shiftX, column.shiftY,
                               column.shiftZ,       column.damperLength };
         for (int row = 0; row < int(std::size(fields)); ++row) layout->addWidget(fields[row], row + 1, col);
@@ -211,6 +219,7 @@ void PushrodDialog::enableFields(const Column& column)
     column.layout->setEnabled(used);
     column.arm->setEnabled(used);
     column.height->setEnabled(used && onChassis);
+    column.inboardX->setEnabled(used && onChassis);
     column.clearance->setEnabled(used && onChassis);
     column.inboardY->setEnabled(used && onChassis);
     const bool custom = column.outboardMode->currentIndex() == 1;
@@ -228,6 +237,7 @@ PushrodDesign PushrodDialog::designOf(const Column& column) const
     design.layout = kLayouts[column.layout->currentIndex()];
     design.arm = column.arm->currentIndex() == 1 ? PickupArm::Lower : PickupArm::Upper;
     design.inboardHeight = column.height->value();
+    design.inboardShiftX = column.inboardX->value();
     design.clearance = column.clearance->value();
     design.inboardY = column.inboardY->value();
     design.outboardOffset = column.offset->value();

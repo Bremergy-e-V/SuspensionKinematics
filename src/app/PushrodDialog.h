@@ -53,6 +53,7 @@ private:
         QComboBox* layout = nullptr;
         QComboBox* arm = nullptr;
         QDoubleSpinBox* height = nullptr;
+        QDoubleSpinBox* inboardX = nullptr; ///< forward of the ball joint
         QDoubleSpinBox* clearance = nullptr;
         QDoubleSpinBox* inboardY = nullptr;
         QDoubleSpinBox* offset = nullptr;

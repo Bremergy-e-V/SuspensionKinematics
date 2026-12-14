@@ -31,27 +31,37 @@ std::optional<Vec3> pointAt(const HardpointTable& table, const QString& name)
     return positionOf(*point);
 }
 
-/// Where the chassis end goes: looked for inboard of the ball joint at the
-/// height asked for, or set across the car when there is no chassis to look on.
-bool placeInboard(const PushrodDesign& design, const Vec3& ballJoint, double side,
+/// The chassis end at its distance from the centreline, where nothing is
+/// found to put it on.
+Vec3 inboardAcrossTheCar(const PushrodDesign& design, const Vec3& start, double side)
+{
+    return Vec3(start.x, side * design.inboardY, start.z);
+}
+
+/// Where the chassis end goes: looked for inboard at the height asked for, the
+/// shift forward of the ball joint, or set across the car when there is no
+/// chassis to look on or the look misses it.
+void placeInboard(const PushrodDesign& design, const Vec3& ballJoint, double side,
                   const MeshQuery* chassis, PushrodPoints* out)
 {
-    const Vec3 start(ballJoint.x, ballJoint.y, design.inboardHeight);
+    const Vec3 start(ballJoint.x + design.inboardShiftX, ballJoint.y, design.inboardHeight);
     if (!chassis || chassis->isEmpty()) {
-        out->inboard = Vec3(ballJoint.x, side * design.inboardY, design.inboardHeight);
-        return true;
+        out->inboard = inboardAcrossTheCar(design, start, side);
+        return;
     }
     const Vec3 inboardward(0.0, -side, 0.0);
     const std::optional<RayHit> hit = chassis->castRay(start, inboardward);
     if (!hit) {
-        out->error = tr("Looking inboard from the ball joint at z = %1 mm finds no chassis.")
-                         .arg(design.inboardHeight);
-        return false;
+        out->inboard = inboardAcrossTheCar(design, start, side);
+        out->warning = tr("Looking inboard at z = %1 mm finds no chassis, so the chassis end "
+                          "was put %2 mm from the centreline.")
+                           .arg(design.inboardHeight)
+                           .arg(design.inboardY);
+        return;
     }
     // Stood off back towards the wheel, which is the side it was found from.
     out->inboard = hit->point - inboardward * design.clearance;
     out->inboardOnChassis = true;
-    return true;
 }
 
 /// The outboard end where the custom offset puts it: @p side turns "inboard"
@@ -174,6 +184,7 @@ void planCorner(const PushrodDesign& design, const LinkageTemplate& templ, const
         work->warnings << tr("%1: %2").arg(design.corner, points.error);
         return;
     }
+    if (!points.warning.isEmpty()) work->warnings << tr("%1: %2").arg(design.corner, points.warning);
 
     const QString ground = BodyCatalog::ground();
     const QString arm = upper ? bodyDrawing(templ, roles.upperFront, roles.upperOuter,
@@ -260,8 +271,8 @@ PushrodPoints layOutPushrod(const PushrodDesign& design, const Vec3& ballJoint,
             return out;
         }
         out.inboard = *rockerPickup;
-    } else if (!placeInboard(design, ballJoint, side, chassis, &out)) {
-        return out;
+    } else {
+        placeInboard(design, ballJoint, side, chassis, &out);
     }
 
     if (!placeOutboard(design, side, &out)) return out;
@@ -353,6 +364,7 @@ QJsonArray pushrodDesignsToJson(const std::vector<PushrodDesign>& designs)
                                                  : QStringLiteral("lower"));
         object.insert(QStringLiteral("inboardHeight"), design.inboardHeight);
         object.insert(QStringLiteral("clearance"), design.clearance);
+        object.insert(QStringLiteral("inboardShiftX"), design.inboardShiftX);
         object.insert(QStringLiteral("inboardY"), design.inboardY);
         object.insert(QStringLiteral("outboardOffset"), design.outboardOffset);
         object.insert(QStringLiteral("customOutboard"), design.customOutboard);
@@ -380,6 +392,8 @@ std::vector<PushrodDesign> pushrodDesignsFromJson(const QJsonArray& array)
         design.inboardHeight =
             object.value(QStringLiteral("inboardHeight")).toDouble(defaults.inboardHeight);
         design.clearance = object.value(QStringLiteral("clearance")).toDouble(defaults.clearance);
+        design.inboardShiftX =
+            object.value(QStringLiteral("inboardShiftX")).toDouble(defaults.inboardShiftX);
         design.inboardY = object.value(QStringLiteral("inboardY")).toDouble(defaults.inboardY);
         design.outboardOffset =
             object.value(QStringLiteral("outboardOffset")).toDouble(defaults.outboardOffset);

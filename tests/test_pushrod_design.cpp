@@ -109,6 +109,8 @@ class TestPushrodDesign : public QObject {
 private slots:
     void theChassisEndIsFoundInboardAtItsHeight();
     void withoutAChassisTheChassisEndIsSetAcrossTheCar();
+    void theChassisEndCanBeShiftedForward();
+    void aLookThatMissesTheChassisFallsBackAcrossTheCar();
     void theOutboardEndIsOnTheLineToTheChassisEnd();
     void aRockerLayoutPlacesOnlyThePushrodsOuterEnd();
     void aStrutInLineSolvesWithItsDamperMeasured();
@@ -143,6 +145,44 @@ void TestPushrodDesign::withoutAChassisTheChassisEndIsSetAcrossTheCar()
     QCOMPARE(left.inboard.y, 160.0);
     const PushrodPoints right = layOutPushrod(d, Vec3(0.0, -540.0, 300.0), std::nullopt, nullptr);
     QCOMPARE(right.inboard.y, -160.0);
+}
+
+void TestPushrodDesign::theChassisEndCanBeShiftedForward()
+{
+    const MeshQuery chassis(tub());
+    PushrodDesign d = design(PushrodLayout::InlineDamper);
+    d.inboardShiftX = 75.0;
+    const PushrodPoints points = layOutPushrod(d, Vec3(10.0, 540.0, 300.0), std::nullopt, &chassis);
+    QVERIFY2(points.ok, qPrintable(points.error));
+    QVERIFY(points.inboardOnChassis);
+    // Forward of the ball joint by the shift; across and up as before.
+    QVERIFY(std::abs(points.inboard.x - 85.0) < 1e-9);
+    QVERIFY(std::abs(points.inboard.y - 190.0) < 1e-6);
+    QVERIFY(std::abs(points.inboard.z - 520.0) < 1e-9);
+
+    const PushrodPoints bare = layOutPushrod(d, Vec3(10.0, 540.0, 300.0), std::nullopt, nullptr);
+    QVERIFY(std::abs(bare.inboard.x - 85.0) < 1e-9);
+}
+
+void TestPushrodDesign::aLookThatMissesTheChassisFallsBackAcrossTheCar()
+{
+    const MeshQuery chassis(tub());
+    PushrodDesign d = design(PushrodLayout::InlineDamper);
+    d.inboardHeight = -50.0; // under the floor of the tub
+    d.inboardY = 120.0;
+    const PushrodPoints points = layOutPushrod(d, Vec3(0.0, -540.0, 300.0), std::nullopt, &chassis);
+    QVERIFY2(points.ok, qPrintable(points.error));
+    QVERIFY(!points.inboardOnChassis);
+    QVERIFY(!points.warning.isEmpty());
+    QCOMPARE(points.inboard.y, -120.0);
+    QCOMPARE(points.inboard.z, -50.0);
+
+    const HardpointTable table = frontLeftCorner();
+    d.layout = PushrodLayout::DamperOnly;
+    const PushrodPlan plan =
+        planPushrods({ d }, builtinLinkageTemplate(), MirrorSpec{}, table, table, &chassis);
+    QVERIFY2(plan.ok(), qPrintable(plan.points.error));
+    QVERIFY(!plan.points.warnings.isEmpty());
 }
 
 void TestPushrodDesign::theOutboardEndIsOnTheLineToTheChassisEnd()
@@ -310,6 +350,7 @@ void TestPushrodDesign::designsRoundTripThroughJson()
 {
     PushrodDesign a = design(PushrodLayout::InlineDamper, PickupArm::Lower);
     a.inboardY = 123.0;
+    a.inboardShiftX = -42.5;
     PushrodDesign b = design(PushrodLayout::DamperOnly);
     b.corner = QStringLiteral("R");
     const std::vector<PushrodDesign> back = pushrodDesignsFromJson(pushrodDesignsToJson({ a, b }));
