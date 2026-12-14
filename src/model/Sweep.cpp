@@ -808,6 +808,110 @@ QString tyresHeldRigidWarning(const AxleSolver& axle)
 
 } // namespace
 
+namespace {
+
+/// A second point on the side-view line from @p pose's contact patch through
+/// its side-view instant centre -- the centre itself, or, with the centre at
+/// infinity, a step along the instant axis it lies in the direction of.
+bool pitchLineThrough(const CornerPose& pose, Vec3* other)
+{
+    if (!pose.valid) return false;
+    if (pose.sideViewCenterValid) {
+        *other = pose.sideViewCenter;
+        return true;
+    }
+    const Vec3& axis = pose.instantAxis;
+    if (std::hypot(axis.x, axis.z) < 1e-9) return false;
+    *other = pose.contactPatch + Vec3(axis.x, 0.0, axis.z) * 1000.0;
+    return true;
+}
+
+/// Where the axle stands along the car: the mean x of its corners' contact
+/// patches. Nothing when neither assembled.
+std::optional<double> axleStation(const AxleSample& sample)
+{
+    double sum = 0.0;
+    int count = 0;
+    for (const CornerPose* pose : { &sample.left, &sample.right }) {
+        if (!pose->valid) continue;
+        sum += pose->contactPatch.x;
+        ++count;
+    }
+    if (count == 0) return std::nullopt;
+    return sum / count;
+}
+
+/// The front-most and rear-most of @p samples, by where their axles stand.
+bool frontAndRear(const std::vector<AxleSample*>& samples, AxleSample** front, AxleSample** rear)
+{
+    double frontX = 0.0;
+    double rearX = 0.0;
+    *front = nullptr;
+    *rear = nullptr;
+    for (AxleSample* sample : samples) {
+        const std::optional<double> x = sample ? axleStation(*sample) : std::nullopt;
+        if (!x) continue;
+        if (!*front || *x > frontX) { *front = sample; frontX = *x; }
+        if (!*rear || *x < rearX) { *rear = sample; rearX = *x; }
+    }
+    return *front && *rear && *front != *rear;
+}
+
+/// Whether every sweep of @p results ran over the same inputs, so step i of
+/// one is the same instant as step i of each of the others.
+bool sweepsInStep(const std::vector<SweepResult>& results)
+{
+    const SweepResult& first = results.front();
+    for (const SweepResult& result : results) {
+        if (result.kind != first.kind || result.samples.size() != first.samples.size()) return false;
+        for (std::size_t i = 0; i < result.samples.size(); ++i)
+            if (std::abs(result.samples[i].input - first.samples[i].input) > 1e-9) return false;
+    }
+    return true;
+}
+
+} // namespace
+
+PitchCentre pitchCentreOf(const CornerPose& front, const CornerPose& rear)
+{
+    PitchCentre centre;
+    Vec3 frontOther;
+    Vec3 rearOther;
+    if (!pitchLineThrough(front, &frontOther) || !pitchLineThrough(rear, &rearOther)) return centre;
+    bool ok = false;
+    const Vec3 hit =
+        intersectLines2D(front.contactPatch, frontOther, rear.contactPatch, rearOther, 1, &ok);
+    if (!ok) return centre;
+    centre.longitudinal = hit.x;
+    centre.height = hit.z - 0.5 * (front.contactPatch.z + rear.contactPatch.z);
+    centre.valid = true;
+    return centre;
+}
+
+void assignPitchCentres(const std::vector<AxleSample*>& samples)
+{
+    AxleSample* front = nullptr;
+    AxleSample* rear = nullptr;
+    if (!frontAndRear(samples, &front, &rear)) return;
+    const PitchCentre left = pitchCentreOf(front->left, rear->left);
+    const PitchCentre right = pitchCentreOf(front->right, rear->right);
+    for (AxleSample* sample : samples) {
+        sample->leftPitchCentre = left;
+        sample->rightPitchCentre = right;
+    }
+}
+
+void assignPitchCentres(std::vector<SweepResult>& results)
+{
+    if (results.size() < 2 || results.front().kind == SweepKind::Steer) return;
+    if (!sweepsInStep(results)) return;
+    for (std::size_t i = 0; i < results.front().samples.size(); ++i) {
+        std::vector<AxleSample*> instant;
+        for (SweepResult& result : results) instant.push_back(&result.samples[i]);
+        assignPitchCentres(instant);
+    }
+}
+
 SweepResult runSweep(const AxleSolver& axle, const SweepSpec& spec)
 {
     SweepResult result;
@@ -924,6 +1028,8 @@ const std::vector<SweepMeasure>& sweepMeasures()
         SweepMeasure::WheelbaseChange,  SweepMeasure::DamperTravel,
         SweepMeasure::DamperLength,     SweepMeasure::InstallationRatio,
         SweepMeasure::RollCentreHeight, SweepMeasure::RollCentreLateral,
+        SweepMeasure::SideViewCentreLongitudinal, SweepMeasure::SideViewCentreHeight,
+        SweepMeasure::PitchCentreLongitudinal, SweepMeasure::PitchCentreHeight,
         SweepMeasure::AntiRollTwist,    SweepMeasure::Ackermann,
         SweepMeasure::TyreDeflection,   SweepMeasure::WheelLoad,
         SweepMeasure::SpringForce,      SweepMeasure::AntiRollTorque,
@@ -949,6 +1055,10 @@ QString sweepMeasureLabel(SweepMeasure measure)
     case SweepMeasure::InstallationRatio: return tr("Installation ratio");
     case SweepMeasure::RollCentreHeight: return tr("Roll centre height");
     case SweepMeasure::RollCentreLateral: return tr("Roll centre offset");
+    case SweepMeasure::SideViewCentreLongitudinal: return tr("Side-view IC, ahead of contact patch");
+    case SweepMeasure::SideViewCentreHeight: return tr("Side-view IC height");
+    case SweepMeasure::PitchCentreLongitudinal: return tr("Pitch centre x");
+    case SweepMeasure::PitchCentreHeight: return tr("Pitch centre height");
     case SweepMeasure::AntiRollTwist: return tr("Anti-roll bar twist");
     case SweepMeasure::Ackermann: return tr("Ackermann");
     case SweepMeasure::TyreDeflection: return tr("Tyre deflection");
@@ -996,6 +1106,10 @@ QString sweepMeasureKey(SweepMeasure measure)
     case SweepMeasure::InstallationRatio: return QStringLiteral("installationRatio");
     case SweepMeasure::RollCentreHeight: return QStringLiteral("rollCentreHeight");
     case SweepMeasure::RollCentreLateral: return QStringLiteral("rollCentreLateral");
+    case SweepMeasure::SideViewCentreLongitudinal: return QStringLiteral("sideViewCentreLongitudinal");
+    case SweepMeasure::SideViewCentreHeight: return QStringLiteral("sideViewCentreHeight");
+    case SweepMeasure::PitchCentreLongitudinal: return QStringLiteral("pitchCentreLongitudinal");
+    case SweepMeasure::PitchCentreHeight: return QStringLiteral("pitchCentreHeight");
     case SweepMeasure::AntiRollTwist: return QStringLiteral("antiRollTwist");
     case SweepMeasure::Ackermann: return QStringLiteral("ackermann");
     case SweepMeasure::TyreDeflection: return QStringLiteral("tyreDeflection");
@@ -1011,6 +1125,12 @@ SweepMeasure sweepMeasureFromKey(const QString& key, SweepMeasure fallback)
     for (SweepMeasure measure : sweepMeasures())
         if (sweepMeasureKey(measure) == key) return measure;
     return fallback;
+}
+
+bool sweepMeasureIsCarWide(SweepMeasure measure)
+{
+    return measure == SweepMeasure::PitchCentreLongitudinal
+           || measure == SweepMeasure::PitchCentreHeight;
 }
 
 bool sweepMeasureIsPerSide(SweepMeasure measure)
@@ -1127,9 +1247,89 @@ bool sweepMeasureValue(const AxleSample& sample, SweepMeasure measure, bool left
         if (!sample.loads.valid) return false;
         *value = leftSide ? sample.loads.leftSpringForce : sample.loads.rightSpringForce;
         return true;
+    case SweepMeasure::SideViewCentreLongitudinal:
+        if (!pose.sideViewCenterValid) return false;
+        *value = pose.sideViewCenter.x - pose.contactPatch.x;
+        return true;
+    case SweepMeasure::SideViewCentreHeight:
+        if (!pose.sideViewCenterValid) return false;
+        *value = pose.sideViewCenter.z - pose.contactPatch.z;
+        return true;
+    case SweepMeasure::PitchCentreLongitudinal:
+    case SweepMeasure::PitchCentreHeight: {
+        const PitchCentre& centre = leftSide ? sample.leftPitchCentre : sample.rightPitchCentre;
+        if (!centre.valid) return false;
+        *value = measure == SweepMeasure::PitchCentreHeight ? centre.height : centre.longitudinal;
+        return true;
+    }
     default: break;
     }
     return false;
+}
+
+namespace {
+
+/// The index of the sample nearest @p input, or -1 for an empty sweep.
+int nearestIndex(const SweepResult& result, double input)
+{
+    int best = -1;
+    double bestDistance = 0.0;
+    for (int i = 0; i < int(result.samples.size()); ++i) {
+        const double distance = std::abs(result.samples[std::size_t(i)].input - input);
+        if (best < 0 || distance < bestDistance) {
+            best = i;
+            bestDistance = distance;
+        }
+    }
+    return best;
+}
+
+/// A sample's input and its value of a measure, when it has one.
+struct SamplePoint {
+    double input = 0.0;
+    double value = 0.0;
+    bool valid = false;
+};
+
+SamplePoint samplePoint(const SweepResult& result, int index, SweepMeasure measure, bool leftSide)
+{
+    SamplePoint point;
+    if (index < 0 || index >= int(result.samples.size())) return point;
+    const AxleSample& sample = result.samples[std::size_t(index)];
+    point.input = sample.input;
+    point.valid = sweepMeasureValue(sample, measure, leftSide, &point.value);
+    return point;
+}
+
+} // namespace
+
+bool sweepMeasureSlope(const SweepResult& result, SweepMeasure measure, bool leftSide,
+                       double input, double* slope)
+{
+    const int index = nearestIndex(result, input);
+    const SamplePoint here = samplePoint(result, index, measure, leftSide);
+    if (!here.valid) return false;
+    const SamplePoint before = samplePoint(result, index - 1, measure, leftSide);
+    const SamplePoint after = samplePoint(result, index + 1, measure, leftSide);
+    const SamplePoint& low = before.valid ? before : here;
+    const SamplePoint& high = after.valid ? after : here;
+    const double run = high.input - low.input;
+    if (std::abs(run) < 1e-12) return false;
+    *slope = (high.value - low.value) / run;
+    return true;
+}
+
+QString sweepSlopeUnit(SweepMeasure measure, SweepKind kind)
+{
+    const QString unit = sweepMeasureUnit(measure);
+    const QString numerator = unit.contains(QLatin1Char('/')) ? QStringLiteral("(%1)").arg(unit) : unit;
+    return QStringLiteral("%1/%2").arg(numerator, sweepInputUnit(kind));
+}
+
+QString sweepSlopeText(double slope)
+{
+    if (std::abs(slope) < 5e-7) slope = 0.0;
+    return QString::number(slope, 'g', 4);
 }
 
 bool sweepMeasureAvailable(const SweepResult& result, SweepMeasure measure)

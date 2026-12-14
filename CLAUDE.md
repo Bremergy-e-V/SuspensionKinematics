@@ -571,7 +571,10 @@ the spring is worked and lays its ends out:
 - **In line**: the pushrod bolted to the damper's shaft. The chassis end is
   found by casting a ray inboard from the ball joint at the height given
   (`MeshQuery::castRay()`), stood off by the clearance -- or, with no chassis,
-  put at the distance from the centreline given. The pushrod's outer end goes on
+  put at the distance from the centreline given -- as it is, with a warning,
+  when the ray misses the chassis (a chassis end under the floor). The ray
+  starts `inboardShiftX` forward of the ball joint, which is the only offset
+  the chassis end takes: across and up are the chassis's and the height's. The pushrod's outer end goes on
   the line from the ball joint to it, the offset inboard of the ball joint in y,
   and the damper's eye a damper's length from the chassis end on that line.
   The pushrod's inner end and the damper's outer end are **two coincident
@@ -868,6 +871,20 @@ graph and *visibility* toggles for what is in it (issue 8).
   bump compresses, the way a motion ratio is quoted. Until 2026-09-12 it was the
   length change, so the user's car read -1.04; the tests used to check only its
   magnitude, which is how that went unnoticed. They check the sign now.
+
+- **The side-view instant centre** (`CornerPose::sideViewCenter`) is the
+  front-view one's construction pierced by the longitudinal plane through the
+  wheel centre; with side-view arms parallel it is invalid and
+  `CornerPose::instantAxis` says which way it lies. **The pitch centre** is the
+  car's, per side: the front and rear lines from contact patch through that
+  centre, crossed (`pitchCentreOf()`). It needs two axles at one instant, so it
+  is filled in afterwards by `assignPitchCentres()` -- over the sweeps in
+  `SimulationRunner::sweepsFor()`, over the pose in `Simulation::poseAt()` with
+  all axles moving -- and every axle carries the same pair, which is why the
+  plot draws a car-wide measure (`sweepMeasureIsCarWide()`) once. Not in steer.
+- The plot's readout gives each curve's **slope** at the marker (or under the
+  pointer), `sweepMeasureSlope()`: a central difference over the neighbouring
+  samples, one-sided at an end or beside a gap.
 
 ## Static camber and toe
 

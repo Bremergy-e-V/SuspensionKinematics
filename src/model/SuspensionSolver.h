@@ -169,6 +169,16 @@ struct CornerPose {
     Vec3 instantCenter;
     bool instantCenterValid = false;
 
+    /// The side-view instant centre: where the same line pierces the
+    /// longitudinal plane through the wheel centre. Invalid when that line runs
+    /// parallel to the plane -- side-view arms parallel to each other, which
+    /// puts the centre at infinity along @ref instantAxis.
+    Vec3 sideViewCenter;
+    bool sideViewCenterValid = false;
+    /// Which way the line the two wishbone planes share runs, unit; zero when
+    /// the planes are parallel and there is no such line.
+    Vec3 instantAxis;
+
     /// Where every body of the linkage was, for the next solve to start from.
     GraphState graphState;
 

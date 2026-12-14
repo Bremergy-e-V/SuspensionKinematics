@@ -567,6 +567,15 @@ void CornerSolver::measure(CornerPose* pose) const
     pose->instantCenter = planesCrossing(lowerNormal, m_lowerFront, upperNormal, m_upperFront, 0,
                                          pose->wheelCenter.x, &centerOk);
     pose->instantCenterValid = centerOk;
+
+    // The side view, by the same construction: the line the arm planes share,
+    // pierced by the longitudinal plane through the wheel centre.
+    bool sideOk = false;
+    pose->sideViewCenter = planesCrossing(lowerNormal, m_lowerFront, upperNormal, m_upperFront, 1,
+                                          pose->wheelCenter.y, &sideOk);
+    pose->sideViewCenterValid = sideOk;
+    const Vec3 axis = cross(lowerNormal, upperNormal);
+    pose->instantAxis = axis.length() > 0.0 ? axis.normalized() : Vec3();
 }
 
 CornerPose CornerSolver::driveTo(double value, double rackTravel, const CornerPose* previous,

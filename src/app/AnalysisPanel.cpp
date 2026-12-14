@@ -63,6 +63,8 @@ const std::vector<SweepMeasure>& readoutMeasures()
         SweepMeasure::KingpinInclination, SweepMeasure::ScrubRadius,
         SweepMeasure::HalfTrackChange,   SweepMeasure::DamperTravel,
         SweepMeasure::InstallationRatio, SweepMeasure::RollCentreHeight,
+        SweepMeasure::SideViewCentreHeight, SweepMeasure::PitchCentreLongitudinal,
+        SweepMeasure::PitchCentreHeight,
         SweepMeasure::AntiRollTwist,     SweepMeasure::Ackermann,
     };
     return measures;

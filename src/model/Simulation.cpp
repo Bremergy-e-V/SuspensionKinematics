@@ -231,6 +231,9 @@ SimulationPose Simulation::poseAt(const QString& token, SweepKind kind, double i
                 sampleAxleAt(axle, kind, input, rackTravel, tyreCompliance));
             assembled = assembled && cornersAssembled(axle, pose.samples.back());
         }
+        std::vector<AxleSample*> instant;
+        for (AxleSample& sample : pose.samples) instant.push_back(&sample);
+        assignPitchCentres(instant);
     }
 
     // The sweep has the road tilting under a car that stays put, which is right

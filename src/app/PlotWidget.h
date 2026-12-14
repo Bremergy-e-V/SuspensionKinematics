@@ -95,7 +95,10 @@ private:
     double fromWidgetX(const QRectF& area, double x) const;
     void paintGrid(QPainter& painter, const QRectF& area) const;
     void paintSeries(QPainter& painter, const QRectF& area) const;
-    void paintMarkerAndReadout(QPainter& painter, const QRectF& area) const;
+    /// The slope of the plotted measure at @p input, for the readout, or
+    /// nothing where there are no two numbers to take it from.
+    QString slopeText(const SweepResult& result, bool left, double input) const;
+        void paintMarkerAndReadout(QPainter& painter, const QRectF& area) const;
 
     QList<PlotSweep> m_sweeps;
     SweepMeasure m_measure = SweepMeasure::Camber;

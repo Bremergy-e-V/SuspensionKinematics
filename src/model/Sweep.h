@@ -258,6 +258,17 @@ struct SweepSettings {
     double incrementFor(SweepKind kind) const;
 };
 
+/// The car's pitch centre on one side, in the side view: where the line from
+/// the front contact patch through the front side-view instant centre crosses
+/// the same line at the rear. It is the side-view counterpart of the roll
+/// centre, and like a roll centre it takes more than one corner: a front and a
+/// rear axle at the same instant.
+struct PitchCentre {
+    double longitudinal = 0.0; ///< x in the car's own coordinates, mm
+    double height = 0.0;       ///< above the ground the two contact patches stand on, mm
+    bool valid = false;
+};
+
 /// The axle at one point in the sweep.
 struct AxleSample {
     double input = 0.0;
@@ -297,6 +308,12 @@ struct AxleSample {
     /// rates the project states. Not there in a steer sweep, which moves no
     /// spring.
     AxleLoads loads;
+
+    /// The car's pitch centre, per side, when this axle was solved together
+    /// with one ahead of or behind it (@ref assignPitchCentres). Every axle at
+    /// that instant carries the same pair.
+    PitchCentre leftPitchCentre;
+    PitchCentre rightPitchCentre;
 
     bool valid() const { return left.valid || right.valid; }
 };
@@ -362,6 +379,10 @@ enum class SweepMeasure {
     WheelLoad,
     SpringForce,
     AntiRollTorque,
+    SideViewCentreLongitudinal,
+    SideViewCentreHeight,
+    PitchCentreLongitudinal,
+    PitchCentreHeight,
 };
 
 /// Every measure, in the order they belong in a menu: the wheel first, then the
@@ -375,6 +396,11 @@ QString sweepMeasureUnit(SweepMeasure measure);
 /// back the same in the next release.
 QString sweepMeasureKey(SweepMeasure measure);
 SweepMeasure sweepMeasureFromKey(const QString& key, SweepMeasure fallback = SweepMeasure::Camber);
+
+/// True for the ones that belong to the whole car rather than to one axle --
+/// the pitch centre -- which every axle carries alike, so a plot draws them
+/// once.
+bool sweepMeasureIsCarWide(SweepMeasure measure);
 
 /// False for the ones that belong to the axle rather than to a wheel -- the roll
 /// centre, the bar's twist and Ackermann -- which are drawn as one curve, not two.
@@ -411,6 +437,21 @@ QString sweepValueText(double value);
 bool sweepMeasureValue(const AxleSample& sample, SweepMeasure measure, bool leftSide,
                        double* value);
 
+/// How fast @p measure changes with the sweep's input at the sample nearest
+/// @p input -- camber gain in deg/mm, say -- for one side when it has sides.
+/// A central difference over the samples either side, or a one-sided one at an
+/// end of the sweep or next to a position that did not assemble. False when
+/// there is not a neighbour with a number to take it against.
+bool sweepMeasureSlope(const SweepResult& result, SweepMeasure measure, bool leftSide,
+                       double input, double* slope);
+
+/// The unit of @ref sweepMeasureSlope: the measure's per the input's.
+QString sweepSlopeUnit(SweepMeasure measure, SweepKind kind);
+
+/// @p slope as a readout shows it: four significant figures, since a camber
+/// gain or a change of installation ratio is small, and nothing written as "0".
+QString sweepSlopeText(double slope);
+
 /// Whether @p result has a number for @p measure anywhere, on either wheel. An
 /// axle with no pushrod and rocker has no damper, so its damper measures are
 /// never there -- and a curve box offering them reads as a curve gone flat.
@@ -431,6 +472,21 @@ QString sweepMeasureRequirement(SweepMeasure measure);
 /// @p tyreCompliance is @ref SweepSpec::tyreCompliance, for the one position.
 AxleSample sampleAxleAt(const AxleSolver& axle, SweepKind kind, double input, double rackTravel,
                         bool tyreCompliance = false);
+
+/// The pitch centre of one side from that side's front and rear corner, or an
+/// invalid one when either did not assemble, has no instant axis, or the two
+/// lines never cross.
+PitchCentre pitchCentreOf(const CornerPose& front, const CornerPose& rear);
+
+/// Give every one of @p samples -- the car's axles at one instant -- the pitch
+/// centre of its front-most and rear-most axle. Fewer than two axles leaves
+/// them as they are.
+void assignPitchCentres(const std::vector<AxleSample*>& samples);
+
+/// The same over whole sweeps of several axles, step by step: every sweep of
+/// @p results that was run over the same inputs as the others. A steer sweep
+/// moves one axle only and is left alone.
+void assignPitchCentres(std::vector<SweepResult>& results);
 
 /// Run @p spec over @p axle.
 ///

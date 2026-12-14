@@ -127,7 +127,11 @@ void PlotWidget::rebuild()
 {
     m_series.clear();
     m_hasData = false;
-    for (int i = 0; i < m_sweeps.size(); ++i) m_series += seriesOf(i);
+    // A measure of the whole car is carried alike by every axle, so it is
+    // drawn once, off the first axle that has it.
+    const bool carWide = sweepMeasureIsCarWide(m_measure);
+    for (int i = 0; i < m_sweeps.size() && !(carWide && !m_series.isEmpty()); ++i)
+        m_series += seriesOf(i);
     if (m_series.isEmpty()) return;
     fitRange();
     m_hasData = true;
@@ -136,8 +140,9 @@ void PlotWidget::rebuild()
 QList<PlotWidget::Series> PlotWidget::seriesOf(int sweepIndex) const
 {
     const PlotSweep& sweep = m_sweeps[sweepIndex];
-    const QString axle = sweep.result.axleLabel.isEmpty() ? sweep.result.axleToken
-                                                          : sweep.result.axleLabel;
+    const QString axle = sweepMeasureIsCarWide(m_measure) ? tr("Car")
+                         : sweep.result.axleLabel.isEmpty() ? sweep.result.axleToken
+                                                            : sweep.result.axleLabel;
     struct SideSpec {
         bool left;
         Qt::PenStyle style;
@@ -227,6 +232,12 @@ QString PlotWidget::emptyText() const
     if (!lead) return m_placeholder.isEmpty() ? tr("Run a sweep to see a curve.") : m_placeholder;
     if (m_measure == SweepMeasure::Ackermann && lead->kind != SweepKind::Steer)
         return tr("Ackermann is read off a steer sweep.");
+    if (sweepMeasureIsCarWide(m_measure) && lead->kind == SweepKind::Steer)
+        return tr("The pitch centre is read off a bump or roll sweep.");
+    if (sweepMeasureIsCarWide(m_measure))
+        return tr("Nothing to plot: the pitch centre needs a front and a rear axle shown "
+                  "together, each with a side-view instant centre or arms parallel in the "
+                  "side view.");
     if (m_measure == SweepMeasure::Ackermann)
         return tr("Nothing to plot: Ackermann needs both wheels of an axle, and a second axle "
                   "in the table to take the wheelbase to.");
@@ -333,6 +344,13 @@ void PlotWidget::paintSeries(QPainter& painter, const QRectF& area) const
     painter.setRenderHint(QPainter::Antialiasing, false);
 }
 
+QString PlotWidget::slopeText(const SweepResult& result, bool left, double input) const
+{
+    double slope = 0.0;
+    if (!sweepMeasureSlope(result, m_measure, left, input, &slope)) return QString();
+    return tr("   slope %1 %2").arg(sweepSlopeText(slope), sweepSlopeUnit(m_measure, result.kind));
+}
+
 void PlotWidget::paintMarkerAndReadout(QPainter& painter, const QRectF& area) const
 {
     const double input = m_hovering ? m_hover : m_marker;
@@ -365,9 +383,9 @@ void PlotWidget::paintMarkerAndReadout(QPainter& painter, const QRectF& area) co
         painter.setPen(QPen(series.color, 2.0));
         painter.setBrush(base);
         painter.drawEllipse(toWidget(area, QPointF(own->input, value)), 3.0, 3.0);
-        lines.append({ QStringLiteral("%1  %2 %3")
-                           .arg(series.label, sweepValueText(value),
-                                sweepMeasureUnit(m_measure)),
+        lines.append({ QStringLiteral("%1  %2 %3").arg(series.label, sweepValueText(value),
+                                                       sweepMeasureUnit(m_measure))
+                           + slopeText(m_sweeps[series.sweep].result, series.left, input),
                        series.color, series.style });
     }
     painter.setRenderHint(QPainter::Antialiasing, false);

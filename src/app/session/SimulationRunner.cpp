@@ -23,6 +23,7 @@ std::vector<SweepResult> SimulationRunner::sweepsFor(const SimulationRequest& re
     for (const QString& token : request.sweptAxles)
         if (const AxleSolver* axle = m_simulation.axleFor(token))
             sweeps.push_back(suspkin::runSweep(*axle, request.spec));
+    assignPitchCentres(sweeps);
     return sweeps;
 }
 

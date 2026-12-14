@@ -286,6 +286,36 @@ HardpointTable withoutRockerGroup(HardpointTable table)
     return table;
 }
 
+/// @p corner with its upper pivot axis tilted @p tilt mm each way (front up,
+/// rear down for a positive tilt) and its ball joints a caster's worth apart:
+/// a corner with a side-view instant centre at a finite distance.
+HardpointTable withTiltedUpperAxis(HardpointTable corner, const QString& token, double tilt)
+{
+    for (Hardpoint& point : corner.points) {
+        if (point.name == token + QLatin1String("_UCA_IF")) point.coord[2] += tilt;
+        if (point.name == token + QLatin1String("_UCA_IR")) point.coord[2] -= tilt;
+        if (point.name == token + QLatin1String("_UCA_O")) point.coord[0] -= 20.0;
+        if (point.name == token + QLatin1String("_LCA_O")) point.coord[0] += 15.0;
+    }
+    return corner;
+}
+
+/// A sweep of @p measure that reads 0.01 x^2 + 0.05 x at every input x from
+/// -5 to 5, one millimetre apart, on the left wheel.
+SweepResult quadraticCamberSweep()
+{
+    SweepResult result;
+    result.kind = SweepKind::Bump;
+    for (int i = -5; i <= 5; ++i) {
+        AxleSample sample;
+        sample.input = i;
+        sample.left.valid = true;
+        sample.left.camber = 0.01 * i * i + 0.05 * i;
+        result.samples.push_back(sample);
+    }
+    return result;
+}
+
 /// The corner as every other test here has it: no axle line, so the wheel's
 /// attitude is inferred from the patch under it.
 CornerSolver bindFront() { return bindTo(frontLeftCorner()); }
@@ -349,6 +379,9 @@ private slots:
     void theAssembledIntervalStopsWhereTheMechanismJams();
     void theRollCentreIsOnTheCentrelineWhenTheAxleIsSymmetric();
     void theInstantCentreIsWhereTheArmPlanesCross();
+    void theSideViewCentreIsWhereTheArmPlanesCrossTheWheelPlane();
+    void thePitchCentreIsWhereTheFrontAndRearPitchLinesCross();
+    void theSlopeIsTakenAcrossTheNeighbouringSamples();
     void theRollAxisRunsThroughEveryAxlesRollCentre();
     void rollingTheBodyAboutItLeavesTheTyresWhereTheyStand();
     void aRolledBodyLeansItsWheelsWithIt();
@@ -1309,6 +1342,122 @@ void TestKinematics::theInstantCentreIsWhereTheArmPlanesCross()
         QVERIFY(std::abs(dot(lower, centre - at("F_LCA_IF"))) < 1e-6);
         QVERIFY(std::abs(dot(upper, centre - at("F_UCA_IF"))) < 1e-6);
     }
+}
+
+void TestKinematics::theSideViewCentreIsWhereTheArmPlanesCrossTheWheelPlane()
+{
+    HardpointTable table = withTiltedUpperAxis(frontLeftCorner(), QStringLiteral("F"), 20.0);
+    const CornerSolver solver = bindTo(table);
+    const auto at = [&table](const char* name) {
+        const Hardpoint* point = table.find(QLatin1String(name));
+        return Vec3(point->coord[0], point->coord[1], point->coord[2]);
+    };
+    for (const double travel : { -20.0, 0.0, 20.0 }) {
+        const CornerPose pose = solver.poseAtWheelTravel(travel, 0.0, nullptr);
+        QVERIFY2(pose.valid, qPrintable(pose.error));
+        QVERIFY(pose.sideViewCenterValid);
+        const Vec3& centre = pose.sideViewCenter;
+        // In the longitudinal plane through the wheel centre...
+        QVERIFY(std::abs(centre.y - pose.wheelCenter.y) < 1e-9);
+        // ...and in both arm planes.
+        const Vec3 lower =
+            cross(at("F_LCA_IR") - at("F_LCA_IF"), pose.lowerOuter - at("F_LCA_IF")).normalized();
+        const Vec3 upper =
+            cross(at("F_UCA_IR") - at("F_UCA_IF"), pose.upperOuter - at("F_UCA_IF")).normalized();
+        QVERIFY(std::abs(dot(lower, centre - at("F_LCA_IF"))) < 1e-6);
+        QVERIFY(std::abs(dot(upper, centre - at("F_UCA_IF"))) < 1e-6);
+        QVERIFY(std::abs(dot(lower, pose.instantAxis)) < 1e-9);
+        QVERIFY(std::abs(dot(upper, pose.instantAxis)) < 1e-9);
+    }
+
+    // Pivot axes both along the car: the arms are parallel in the side view
+    // and the centre is at infinity, straight along the car.
+    const CornerPose level = bindFront().poseAtWheelTravel(0.0, 0.0, nullptr);
+    QVERIFY(level.valid);
+    QVERIFY(!level.sideViewCenterValid);
+    QVERIFY(std::abs(std::abs(level.instantAxis.x) - 1.0) < 1e-9);
+}
+
+void TestKinematics::thePitchCentreIsWhereTheFrontAndRearPitchLinesCross()
+{
+    // Anti-dive at the front, anti-squat at the rear: the upper axes tilt
+    // opposite ways, so the two pitch lines cross between the axles.
+    const HardpointTable frontTable = mirrorHardpoints(
+        withTiltedUpperAxis(frontLeftCorner(), QStringLiteral("F"), 20.0), {}, MirrorSpec{}).table;
+    HardpointTable rearLeft = frontLeftCorner();
+    for (Hardpoint& point : rearLeft.points) {
+        point.name.replace(0, 1, QStringLiteral("R"));
+        point.coord[0] -= 1550.0;
+    }
+    const HardpointTable rearTable = mirrorHardpoints(
+        withTiltedUpperAxis(rearLeft, QStringLiteral("R"), -20.0), {}, MirrorSpec{}).table;
+    const AxleSolver front =
+        AxleSolver::build(cornerMechanism(), frontCorner(), frontTable, MirrorSpec{});
+    const AxleSolver rear = AxleSolver::build(cornerMechanism(), rearCorner(), rearTable, MirrorSpec{});
+    QVERIFY(front.hasBothSides() && rear.hasBothSides());
+
+    std::vector<SweepResult> sweeps = { bumpSweep(front), bumpSweep(rear) };
+    assignPitchCentres(sweeps);
+    for (std::size_t i = 0; i < sweeps[0].samples.size(); ++i) {
+        const AxleSample& f = sweeps[0].samples[i];
+        const AxleSample& r = sweeps[1].samples[i];
+        if (!f.valid() || !r.valid()) continue;
+        QVERIFY(f.leftPitchCentre.valid && f.rightPitchCentre.valid);
+        // Every axle at the instant carries the same pair.
+        QCOMPARE(r.leftPitchCentre.height, f.leftPitchCentre.height);
+        // On the line from each contact patch through its side-view centre.
+        const Vec3 centre(f.leftPitchCentre.longitudinal, 0.0,
+                          f.leftPitchCentre.height
+                              + 0.5 * (f.left.contactPatch.z + r.left.contactPatch.z));
+        for (const CornerPose* pose : { &f.left, &r.left }) {
+            QVERIFY(pose->sideViewCenterValid);
+            const Vec3 a = pose->sideViewCenter - pose->contactPatch;
+            const Vec3 b = centre - pose->contactPatch;
+            QVERIFY(std::abs(a.x * b.z - a.z * b.x) < 1e-6 * a.length() * b.length());
+        }
+        // Between the axles, above the ground.
+        QVERIFY(f.leftPitchCentre.longitudinal < 0.0);
+        QVERIFY(f.leftPitchCentre.longitudinal > -1550.0);
+        // A mirrored car pitches about one centre on either side.
+        QVERIFY(std::abs(f.leftPitchCentre.height - f.rightPitchCentre.height) < 1e-6);
+    }
+    double value = 0.0;
+    QVERIFY(sweepMeasureValue(sweeps[0].samples[12], SweepMeasure::PitchCentreHeight, true, &value));
+    QVERIFY(sweepMeasureIsCarWide(SweepMeasure::PitchCentreHeight));
+
+    // Level pivot axes front and rear: both pitch lines run along the ground,
+    // which is no crossing at all.
+    std::vector<SweepResult> level = {
+        bumpSweep(AxleSolver::build(cornerMechanism(), frontCorner(), frontAxle(), MirrorSpec{})),
+        bumpSweep(AxleSolver::build(cornerMechanism(), rearCorner(), rearAxle(), MirrorSpec{})),
+    };
+    assignPitchCentres(level);
+    QVERIFY(!level[0].samples[12].leftPitchCentre.valid);
+
+    // One axle on its own has no pitch centre.
+    std::vector<SweepResult> alone = { bumpSweep(front) };
+    assignPitchCentres(alone);
+    QVERIFY(!alone[0].samples[12].leftPitchCentre.valid);
+}
+
+void TestKinematics::theSlopeIsTakenAcrossTheNeighbouringSamples()
+{
+    const SweepResult result = quadraticCamberSweep();
+    double slope = 0.0;
+    // A central difference is exact on a parabola: 0.02 x + 0.05.
+    QVERIFY(sweepMeasureSlope(result, SweepMeasure::Camber, true, 0.0, &slope));
+    QVERIFY(std::abs(slope - 0.05) < 1e-12);
+    QVERIFY(sweepMeasureSlope(result, SweepMeasure::Camber, true, 2.2, &slope));
+    QVERIFY(std::abs(slope - 0.09) < 1e-12);
+    // One-sided at the end of the sweep.
+    QVERIFY(sweepMeasureSlope(result, SweepMeasure::Camber, true, 5.0, &slope));
+    QVERIFY(std::abs(slope - 0.14) < 1e-12);
+    // The right wheel never assembled.
+    QVERIFY(!sweepMeasureSlope(result, SweepMeasure::Camber, false, 0.0, &slope));
+    QCOMPARE(sweepSlopeUnit(SweepMeasure::Camber, SweepKind::Bump), QStringLiteral("deg/mm"));
+    QCOMPARE(sweepSlopeUnit(SweepMeasure::InstallationRatio, SweepKind::Bump),
+             QStringLiteral("(mm/mm)/mm"));
+    QCOMPARE(sweepSlopeText(-1e-9), QStringLiteral("0"));
 }
 
 void TestKinematics::theRollAxisRunsThroughEveryAxlesRollCentre()
