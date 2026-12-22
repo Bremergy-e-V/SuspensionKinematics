@@ -5,6 +5,7 @@
 #include "model/HardpointGenerator.h"
 #include "model/HardpointMirror.h"
 #include "model/Linkage.h"
+#include "model/RockerDesign.h"
 
 #include <QJsonArray>
 #include <QString>
@@ -32,14 +33,27 @@ PushrodLayout pushrodLayoutFromString(const QString& text,
 /// which wishbone carries it.
 enum class PickupArm { Upper, Lower };
 
+/// What becomes of the rocker a pushrod runs to.
+enum class RockerPlacement {
+    Stays,         ///< the pushrod runs to the rocker where it stands
+    Follows,       ///< the rocker is moved to the pushrod's inner end
+    FollowsSquare, ///< moved there, and its axis turned so the pushrod is in its plane
+};
+
+QString rockerPlacementToString(RockerPlacement placement);
+RockerPlacement rockerPlacementFromString(const QString& text, RockerPlacement fallback);
+
 /// One corner's pushrod or damper, the way it is laid out on a car:
 ///
-/// - the **inboard** end on the chassis at a given height -- found by looking
-///   inboard at that height, from beside the ball joint shifted fore or aft,
-///   until the chassis is hit, and stood off it by a clearance; where that
-///   finds no chassis (or there is none) it goes at a set distance from the
-///   centreline instead. With a rocker it is the rocker's pushrod arm, placed
-///   by Linkage > Rocker;
+/// - the **inboard** end goes at its ideal position plus an offset. Ideal is
+///   square to the wishbone's pivot axis: in the plane the wishbone swings its
+///   pickup through, which stands square on the wishbone's own plane, so the
+///   pushrod never pulls it fore or aft. In that plane the height says where:
+///   the chassis is looked for inboard at it, until it is hit, and stood off by
+///   a clearance; where that finds no chassis (or there is none) the end goes
+///   at a set distance from the centreline instead. With a rocker, the rocker
+///   is moved to that end -- or, when it is to stay, the end is its pushrod
+///   arm where it stands;
 /// - the **outboard** end on the line from the chosen ball joint to the inboard
 ///   end, a given distance inboard of the ball joint in y -- or, when it is not
 ///   to point at the ball joint, anywhere: an offset from the ball joint in x,
@@ -53,9 +67,12 @@ struct PushrodDesign {
     PickupArm arm = PickupArm::Upper;
     double inboardHeight = 450.0; ///< z of the chassis end, mm
     double clearance = 0.0;       ///< how far the chassis end stands off the chassis, mm
-    /// How far forward of the ball joint the chassis end is, mm. Its other two
-    /// coordinates are the chassis's and the height's.
-    double inboardShiftX = 0.0;
+    /// The inboard end from its ideal position, mm: x forward, y *inboard*, z
+    /// up. The chassis is looked for again at the shifted x and z, so an end
+    /// moved along the chassis stays its clearance off it.
+    Vec3 inboardShift;
+    /// Whether the rocker goes where the pushrod ends. Layout::Rocker only.
+    RockerPlacement rocker = RockerPlacement::FollowsSquare;
     /// Where the chassis end goes across the car when there is no chassis, or
     /// the look inboard misses it, as a distance from the centreline (the far
     /// side mirrored).
@@ -86,10 +103,21 @@ struct PushrodPoints {
     QString warning;
 };
 
-/// The points @p design gives, from @p ballJoint and -- with a rocker --
-/// @p rockerPickup. @p chassis is what the chassis end is looked for on.
+/// The points @p design gives, from @p ballJoint and -- with a rocker that
+/// stays where it is -- @p rockerPickup. @p chassis is what the chassis end is
+/// looked for on, and @p armAxis the direction of the wishbone's pivot axis,
+/// which the ideal pushrod is square to.
 PushrodPoints layOutPushrod(const PushrodDesign& design, const Vec3& ballJoint,
-                            const std::optional<Vec3>& rockerPickup, const MeshQuery* chassis);
+                            const std::optional<Vec3>& rockerPickup, const MeshQuery* chassis,
+                            const Vec3& armAxis = Vec3(1.0, 0.0, 0.0));
+
+/// How a pushrod stands to its wishbone, in degrees. Square is 90 for both; the
+/// second gets there only when the pushrod stands straight up off the wishbone.
+struct PushrodAngles {
+    double toPivotAxis = 0.0;
+    double toArmPlane = 0.0;
+};
+PushrodAngles pushrodAngles(const Vec3& pushrod, const Vec3& armAxis, const Vec3& acrossArm);
 
 /// What placing @p designs does to the project: the points, both sides; what
 /// each of them is (the settings the solve reads); the points a layout without
@@ -101,6 +129,8 @@ struct PushrodPlan {
     QStringList removed;          ///< names taken out of the table
     QStringList unassigned;       ///< names left in, but no longer solved
     QStringList optionalParts;    ///< template part ids that must become optional
+    std::vector<RockerDesign> rockers; ///< the rockers moved to their pushrods, as they now are
+    QStringList angles;           ///< how each pushrod stands to its wishbone, as sentences
 
     bool ok() const { return points.ok(); }
 };
@@ -113,9 +143,12 @@ std::vector<QStringList> pushrodGroups(const std::vector<PushrodDesign>& designs
                                        const LinkageTemplate& templ, const MirrorSpec& mirror,
                                        const HardpointTable& table);
 
+/// What placing @p designs does. @p rockers are the project's rocker designs: the
+/// shapes of the rockers that are moved to their pushrods.
 PushrodPlan planPushrods(const std::vector<PushrodDesign>& designs, const LinkageTemplate& templ,
                          const MirrorSpec& mirror, const HardpointTable& current,
-                         const HardpointTable& baseline, const MeshQuery* chassis);
+                         const HardpointTable& baseline, const MeshQuery* chassis,
+                         const std::vector<RockerDesign>& rockers = {});
 
 QJsonArray pushrodDesignsToJson(const std::vector<PushrodDesign>& designs);
 std::vector<PushrodDesign> pushrodDesignsFromJson(const QJsonArray& array);

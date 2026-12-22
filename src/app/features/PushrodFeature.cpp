@@ -34,9 +34,9 @@ public:
             .id = QStringLiteral("linkage.pushrod"),
             .text = tr("&Pushrod and Damper..."),
             .icon = Icon::Line,
-            .iconText = tr("Pushrod &&\nDamper"),
+            .iconText = tr("Pushrod &\nDamper"),
             .statusTip = tr("Lay out each corner's pushrod and damper -- to a rocker, in line, "
-                            "or the damper alone -- from a ball joint and the chassis."),
+                            "or the damper alone -- from a ball joint and the chassis, square to its wishbone."),
             .ribbon = { { QStringLiteral("linkage"), tr("Rocker"), RibbonButton::Large, nullptr,
                           47 } },
             .run = [this] { pushrodDialog(); },
@@ -62,25 +62,30 @@ private:
             project.pushrods(), session.linkage().linkageTemplate(), project.mirror(),
             m_context.hardpoints()->table(), session.hardpoints().baseline(),
             [this] { return m_context.session().chassis().query(m_context.viewport()->mesh()); },
-            m_context.window());
+            project.rockers(), m_context.window());
         if (dialog.exec() != QDialog::Accepted || !dialog.plan().ok()) return;
 
-        saveDesigns(dialog.designs());
+        saveDesigns(dialog.designs(), dialog.plan().rockers);
         if (!makePartsOptional(dialog.plan().optionalParts)) return;
         placePoints(dialog.plan());
     }
 
-    /// The designs, and no rocker design for a corner that no longer has one.
-    void saveDesigns(const std::vector<PushrodDesign>& designs)
+    /// The designs, the rockers they moved, and no rocker design for a corner
+    /// that no longer has one. Before the points: placing them is where the parts
+    /// are told which points are one rocker.
+    void saveDesigns(const std::vector<PushrodDesign>& designs, const std::vector<RockerDesign>& moved)
     {
         Project& project = m_context.project();
         project.setPushrods(designs);
         std::vector<RockerDesign> rockers = project.rockers();
-        std::erase_if(rockers, [&designs](const RockerDesign& rocker) {
+        std::erase_if(rockers, [&designs, &moved](const RockerDesign& rocker) {
             return std::any_of(designs.begin(), designs.end(), [&](const PushrodDesign& d) {
                 return d.corner == rocker.corner && d.layout != PushrodLayout::Rocker;
+            }) || std::any_of(moved.begin(), moved.end(), [&](const RockerDesign& d) {
+                return d.corner == rocker.corner;
             });
         });
+        rockers.insert(rockers.end(), moved.begin(), moved.end());
         project.setRockers(rockers);
         m_context.markDirty();
     }

@@ -5,6 +5,7 @@
 #include "model/PushrodDesign.h"
 #include "model/SuspensionSolver.h"
 
+#include <QJsonObject>
 #include <QTest>
 
 #include <cmath>
@@ -112,6 +113,11 @@ private slots:
     void theChassisEndCanBeShiftedForward();
     void aLookThatMissesTheChassisFallsBackAcrossTheCar();
     void theOutboardEndIsOnTheLineToTheChassisEnd();
+    void theIdealPushrodIsSquareToTheWishbonesPivotAxis();
+    void theInboardEndIsOffsetFromItsIdealPosition();
+    void thePushrodStaysSquareFromACustomOuterEnd();
+    void theRockerGoesWhereThePushrodEnds();
+    void aRockerCanKeepItsAxisWhenItIsMoved();
     void aRockerLayoutPlacesOnlyThePushrodsOuterEnd();
     void aStrutInLineSolvesWithItsDamperMeasured();
     void aDamperAloneHangsOffTheWishbone();
@@ -151,7 +157,7 @@ void TestPushrodDesign::theChassisEndCanBeShiftedForward()
 {
     const MeshQuery chassis(tub());
     PushrodDesign d = design(PushrodLayout::InlineDamper);
-    d.inboardShiftX = 75.0;
+    d.inboardShift.x = 75.0;
     const PushrodPoints points = layOutPushrod(d, Vec3(10.0, 540.0, 300.0), std::nullopt, &chassis);
     QVERIFY2(points.ok, qPrintable(points.error));
     QVERIFY(points.inboardOnChassis);
@@ -198,10 +204,162 @@ void TestPushrodDesign::theOutboardEndIsOnTheLineToTheChassisEnd()
     QVERIFY(off.length() < 1e-9);
 }
 
+void TestPushrodDesign::theIdealPushrodIsSquareToTheWishbonesPivotAxis()
+{
+    // Toed and raked, the way anti-dive leaves a pivot axis.
+    const Vec3 axis = Vec3(1.0, 0.12, -0.08).normalized();
+    const Vec3 ballJoint(0.0, 540.0, 300.0);
+    const MeshQuery chassis(tub());
+    for (const MeshQuery* query : { static_cast<const MeshQuery*>(nullptr), &chassis }) {
+        const PushrodPoints points = layOutPushrod(design(PushrodLayout::DamperOnly), ballJoint,
+                                                   std::nullopt, query, axis);
+        QVERIFY2(points.ok, qPrintable(points.error));
+        const Vec3 pushrod = points.outboard - points.inboard;
+        QVERIFY(std::abs(dot(pushrod.normalized(), axis)) < 1e-9);
+        // At the height asked for, which the swing plane leaves open.
+        QVERIFY(std::abs(points.inboard.z - 520.0) < 1e-6);
+        QVERIFY(std::abs(pushrodAngles(pushrod, axis, Vec3(0.0, 1.0, 0.0)).toPivotAxis - 90.0) < 1e-6);
+    }
+
+    // The far side, with its axis mirrored, comes out as the mirror image.
+    const PushrodPoints left =
+        layOutPushrod(design(PushrodLayout::DamperOnly), ballJoint, std::nullopt, nullptr, axis);
+    const PushrodPoints right =
+        layOutPushrod(design(PushrodLayout::DamperOnly), Vec3(0.0, -540.0, 300.0), std::nullopt,
+                      nullptr, Vec3(axis.x, -axis.y, axis.z));
+    QVERIFY(distance(right.inboard, Vec3(left.inboard.x, -left.inboard.y, left.inboard.z)) < 1e-9);
+}
+
+void TestPushrodDesign::theInboardEndIsOffsetFromItsIdealPosition()
+{
+    const Vec3 axis = Vec3(1.0, 0.12, -0.08).normalized();
+    const Vec3 ballJoint(0.0, 540.0, 300.0);
+    PushrodDesign d = design(PushrodLayout::DamperOnly);
+    const PushrodPoints ideal = layOutPushrod(d, ballJoint, std::nullopt, nullptr, axis);
+    d.inboardShift = Vec3(0.0, 15.0, 0.0);
+    const PushrodPoints inboard = layOutPushrod(d, ballJoint, std::nullopt, nullptr, axis);
+    QVERIFY(distance(inboard.inboard, ideal.inboard + Vec3(0.0, -15.0, 0.0)) < 1e-9);
+    // Inboard on the right is +y.
+    const PushrodPoints right = layOutPushrod(d, Vec3(0.0, -540.0, 300.0), std::nullopt, nullptr);
+    QVERIFY(std::abs(right.inboard.y - (-d.inboardY + 15.0)) < 1e-9);
+
+    // Along the car and up, it stays the clearance off the chassis.
+    const MeshQuery chassis(tub());
+    d.inboardShift = Vec3(20.0, 0.0, -30.0);
+    const PushrodPoints along = layOutPushrod(d, ballJoint, std::nullopt, &chassis);
+    QVERIFY(distance(along.inboard, Vec3(20.0, 190.0, 490.0)) < 1e-4);
+}
+
+void TestPushrodDesign::thePushrodStaysSquareFromACustomOuterEnd()
+{
+    // Offset fore or aft of the ball joint, the ideal inner end goes with it.
+    const Vec3 axis = Vec3(1.0, 0.12, -0.08).normalized();
+    PushrodDesign d = design(PushrodLayout::DamperOnly);
+    d.customOutboard = true;
+    d.outboardShift = Vec3(35.0, 80.0, 15.0);
+    const PushrodPoints points =
+        layOutPushrod(d, Vec3(0.0, 540.0, 300.0), std::nullopt, nullptr, axis);
+    QVERIFY2(points.ok, qPrintable(points.error));
+    QCOMPARE(points.outboard, Vec3(35.0, 460.0, 315.0));
+    QVERIFY(std::abs(dot((points.outboard - points.inboard).normalized(), axis)) < 1e-9);
+}
+
+void TestPushrodDesign::theRockerGoesWhereThePushrodEnds()
+{
+    HardpointTable table = frontLeftCorner();
+    // A wishbone whose pivots are not in line with the car.
+    table.points[std::size_t(table.indexOf(QStringLiteral("F_UCA_IR")))].coord[1] = 215.0;
+    table = mirrorHardpoints(table, {}, MirrorSpec{}).table;
+    const LinkageTemplate templ = builtinLinkageTemplate();
+    PushrodDesign d = design(PushrodLayout::Rocker);
+    d.inboardHeight = 560.0;
+    d.inboardY = 190.0;
+    const PushrodPlan plan = planPushrods({ d }, templ, MirrorSpec{}, table, table, nullptr);
+    QVERIFY2(plan.ok(), qPrintable(plan.points.error));
+    QVERIFY2(plan.points.warnings.isEmpty(), qPrintable(plan.points.warnings.join(QLatin1Char('\n'))));
+    QCOMPARE(plan.rockers.size(), std::size_t(1));
+    const HardpointTable& placed = plan.points.table;
+
+    // The rocker's arm ends where the pushrod does.
+    const Vec3 inner = at(placed, "F_PushRod_I");
+    QVERIFY(std::abs(inner.y - 190.0) < 1e-6);
+    QVERIFY(std::abs(inner.z - 560.0) < 1e-6);
+    // The pushrod is square to the wishbone's pivot axis, and so is the rocker's
+    // axis to the pushrod: it works in the rocker's plane.
+    const Vec3 pushrod = (at(placed, "F_PushRod_O") - inner).normalized();
+    const Vec3 armAxis = (at(placed, "F_UCA_IF") - at(placed, "F_UCA_IR")).normalized();
+    const Vec3 rockerAxis =
+        (at(placed, "F_Rocker_AxisPoint") - at(placed, "F_Rocker_Center")).normalized();
+    QVERIFY(std::abs(dot(pushrod, armAxis)) < 1e-9);
+    QVERIFY(std::abs(dot(pushrod, rockerAxis)) < 1e-9);
+    QVERIFY(distance(rockerAxis, armAxis) < 1e-9);
+
+    // One part: every length on it is what it was, the damper and the drop link
+    // included.
+    const char* part[] = { "F_Rocker_Center", "F_PushRod_I", "F_Damper_O", "F_Damper_I",
+                           "F_ARB_DropLink_O" };
+    for (const char* a : part)
+        for (const char* b : part)
+            QVERIFY2(std::abs(distance(at(placed, a), at(placed, b))
+                              - distance(at(table, a), at(table, b))) < 1e-6,
+                     qPrintable(QStringLiteral("%1 %2").arg(QLatin1String(a), QLatin1String(b))));
+
+    // And the corner solves, from the settings written with the points.
+    const std::optional<CornerSolver> corner =
+        solvePlanned(plan, inferHardpointConfig(table, templ, MirrorSpec{}));
+    QVERIFY(corner);
+    QVERIFY2(corner->mobility().isDetermined(),
+             qPrintable(describeMobilityProblem(corner->mobility())));
+    QVERIFY(corner->hasRocker());
+    QVERIFY(corner->poseAtWheelTravel(15.0).valid);
+
+    // Placing the same again moves nothing.
+    const PushrodPlan again =
+        planPushrods({ d }, templ, MirrorSpec{}, placed, placed, nullptr, plan.rockers);
+    QVERIFY(again.ok());
+    for (const DesignChange& change : again.points.changes)
+        QVERIFY2(change.distance < 1e-6, qPrintable(change.name));
+
+    // Coming back from a strut in line, whose points were welded, too.
+    HardpointConfigMap strut = inferHardpointConfig(table, templ, MirrorSpec{});
+    strut[QStringLiteral("F_PushRod_I")].type = PointType::Dependent;
+    strut[QStringLiteral("F_Damper_O")].type = PointType::Welded;
+    const std::optional<CornerSolver> back = solvePlanned(plan, strut);
+    QVERIFY(back && back->mobility().isDetermined());
+}
+
+void TestPushrodDesign::aRockerCanKeepItsAxisWhenItIsMoved()
+{
+    const HardpointTable table = frontLeftCorner();
+    PushrodDesign d = design(PushrodLayout::Rocker);
+    d.rocker = RockerPlacement::Follows;
+    RockerDesign rocker;
+    rocker.corner = QStringLiteral("F");
+    rocker.axisYaw = 12.0;
+    rocker.axisPitch = 5.0;
+    const PushrodPlan plan = planPushrods({ d }, builtinLinkageTemplate(), MirrorSpec{}, table, table,
+                                          nullptr, { rocker });
+    QVERIFY2(plan.ok(), qPrintable(plan.points.error));
+    QCOMPARE(plan.rockers.size(), std::size_t(1));
+    QCOMPARE(plan.rockers.front().axisYaw, 12.0);
+    QCOMPARE(plan.rockers.front().axisPitch, 5.0);
+    QVERIFY(std::abs(at(plan.points.table, "F_PushRod_I").z - 520.0) < 1e-6);
+
+    // A shape that would put its pivot across the centreline is refused.
+    d.inboardY = 5.0;
+    rocker.pushrodArmAngle = -90.0; // the arm points outboard, the pivot is inboard of it
+    const PushrodPlan across = planPushrods({ d }, builtinLinkageTemplate(), MirrorSpec{}, table,
+                                            table, nullptr, { rocker });
+    QVERIFY(!across.ok());
+    QVERIFY(across.points.error.contains(QStringLiteral("centreline")));
+}
+
 void TestPushrodDesign::aRockerLayoutPlacesOnlyThePushrodsOuterEnd()
 {
     const HardpointTable table = frontLeftCorner();
-    const PushrodPlan plan = planPushrods({ design(PushrodLayout::Rocker) }, builtinLinkageTemplate(),
+    PushrodDesign stays = design(PushrodLayout::Rocker);
+    stays.rocker = RockerPlacement::Stays;
+    const PushrodPlan plan = planPushrods({ stays }, builtinLinkageTemplate(),
                                           MirrorSpec{}, table, table, nullptr);
     QVERIFY2(plan.ok(), qPrintable(plan.points.error));
     QVERIFY(plan.removed.isEmpty());
@@ -350,13 +508,22 @@ void TestPushrodDesign::designsRoundTripThroughJson()
 {
     PushrodDesign a = design(PushrodLayout::InlineDamper, PickupArm::Lower);
     a.inboardY = 123.0;
-    a.inboardShiftX = -42.5;
+    a.inboardShift = Vec3(-42.5, 7.0, 3.0);
+    a.rocker = RockerPlacement::Follows;
     PushrodDesign b = design(PushrodLayout::DamperOnly);
     b.corner = QStringLiteral("R");
     const std::vector<PushrodDesign> back = pushrodDesignsFromJson(pushrodDesignsToJson({ a, b }));
     QCOMPARE(back.size(), std::size_t(2));
     QVERIFY(back[0] == a);
     QVERIFY(back[1] == b);
+
+    // A design from before the pushrod placed the rocker: one offset, along the
+    // car, and a rocker that stays where it is.
+    const std::vector<PushrodDesign> older = pushrodDesignsFromJson(QJsonArray{ QJsonObject{
+        { QStringLiteral("corner"), QStringLiteral("F") }, { QStringLiteral("inboardShiftX"), 12.0 } } });
+    QCOMPARE(older.size(), std::size_t(1));
+    QCOMPARE(older.front().inboardShift, Vec3(12.0, 0.0, 0.0));
+    QVERIFY(older.front().rocker == RockerPlacement::Stays);
 }
 
 QTEST_GUILESS_MAIN(TestPushrodDesign)

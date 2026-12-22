@@ -107,6 +107,22 @@ target_include_directories(test_template_editor PRIVATE ../src)
 add_test(NAME template_editor COMMAND test_template_editor)
 set_tests_properties(template_editor PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
+# The dialogs that design points -- Generate, Rocker, Pushrod and Damper -- for
+# what their own fields do. The plans behind them are the core's, tested there.
+qt_add_executable(test_design_dialogs
+    test_design_dialogs.cpp
+    ../src/app/GenerateDialog.cpp
+    ../src/app/PushrodDialog.cpp
+    ../src/app/RockerDialog.cpp
+    ../src/app/RockerSketch.cpp
+    ../src/app/HardpointDelegates.cpp
+    ../src/app/ExpressionSpinBox.cpp
+    ../src/app/HardpointModel.cpp)
+target_link_libraries(test_design_dialogs PRIVATE suspkin_core Qt6::Widgets Qt6::Test)
+target_include_directories(test_design_dialogs PRIVATE ../src)
+add_test(NAME design_dialogs COMMAND test_design_dialogs)
+set_tests_properties(design_dialogs PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
 # The session layer: the live state a project is unfolded into, with no widget
 # in it. The model is compiled in beside it because a document owns one. The
 # wait cursor is QtGui's, so the platform is offscreen like the icons'.

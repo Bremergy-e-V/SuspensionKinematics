@@ -542,6 +542,12 @@ the same rocker on either side. The pushrod itself -- its length and alpha -- is
 not set here: its outer end is on a wishbone and is placed by Linkage > Pushrod
 and Damper (see below), or by hand.
 
+**When the corner's pushrod places the rocker** (`RockerPlacement` other than
+`Stays`, see below) this dialog sets its shape only: the pushrod's inner end is
+held where the table has it, the pivot follows from the shape
+(`rockerReaching()`), and the pivot's fields -- the axis's too when it is square
+to the pushrod -- show what it comes to and cannot be typed in.
+
 - **The axis turns the rocker as one body**: a rocker lying along the car with
   up straight up, turned by the yaw and then tilted (`frameOf()`). "Up", what
   L1's angle is measured from, tilts with the axis. Do not go back to
@@ -577,17 +583,34 @@ and Damper (see below), or by hand.
 `src/app/PushrodDialog.*`, `features/PushrodFeature.cpp`) says, per corner, how
 the spring is worked and lays its ends out:
 
-- **Rocker**: the pushrod's outer end only, on the line from the chosen ball
-  joint to the rocker's pushrod arm (which Linkage > Rocker places first).
-- **In line**: the pushrod bolted to the damper's shaft. The chassis end is
-  found by casting a ray inboard from the ball joint at the height given
-  (`MeshQuery::castRay()`), stood off by the clearance -- or, with no chassis,
-  put at the distance from the centreline given -- as it is, with a warning,
-  when the ray misses the chassis (a chassis end under the floor). The ray
-  starts `inboardShiftX` forward of the ball joint, which is the only offset
-  the chassis end takes: across and up are the chassis's and the height's. The pushrod's outer end goes on
-  the line from the ball joint to it, the offset inboard of the ball joint in y,
-  and the damper's eye a damper's length from the chassis end on that line.
+- **The ideal inboard end is square to the wishbone's pivot axis**
+  (`swingPlaneOf()`): in the plane the wishbone swings its pickup through, which
+  stands square on the wishbone's own plane. That is as square as a pushrod
+  reaching the chassis can be -- square to the wishbone's plane in every
+  direction, it would stand straight up beside the wheel -- and it leaves the
+  height open, which the user gives. The chassis is found by a ray cast inboard
+  in that plane at that height (`MeshQuery::castRay()`), stood off by the
+  clearance -- or, with no chassis, the end is put at the distance from the
+  centreline given -- as it is, with a warning, when the ray misses the chassis
+  (a chassis end under the floor).
+- **`inboardShift` is measured from there** (x forward, y *inboard*, z up). x and
+  z move the ray, so the end keeps its clearance off the chassis; y is added
+  after. With a custom outer end the plane goes through *that* end, so moving it
+  fore or aft takes the ideal inner end along.
+- **Rocker**: that end is the rocker's pushrod arm, and the rocker is moved to it
+  as one part, damper and drop link included (`moveRocker()`): `Follows` keeps
+  its axis, `FollowsSquare` also turns the axis so the pushrod lies in the
+  rocker's plane (`rockerSquareTo()`). Its shape is the project's rocker design,
+  or the hand-placed one read back, or the default; the rocker moved comes back
+  in `PushrodPlan::rockers` and is stored as a design, before the points go in.
+  Its points get the settings the template implies. `Stays` is what it was
+  before: the rocker is left alone and the pushrod runs to it -- and what a
+  manifest without the `rocker` key reads as, so an old design does not throw
+  its rocker to a height nobody chose.
+- **In line**: the pushrod bolted to the damper's shaft. The pushrod's outer end
+  goes on the line from the ball joint to the chassis end, the offset inboard of
+  the ball joint in y, and the damper's eye a damper's length from the chassis
+  end on that line.
   The pushrod's inner end and the damper's outer end are **two coincident
   points**, so the built-in template's pushrod and damper chains draw it with
   no new parts; the eye is `Welded` pushrod/damper, the inner end `Dependent`.

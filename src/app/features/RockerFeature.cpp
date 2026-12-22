@@ -59,7 +59,8 @@ private:
         ProjectSession& session = m_context.session();
         Project& project = m_context.project();
 
-        RockerDialog dialog(project.rockers(), session.linkage().linkageTemplate(),
+        RockerDialog dialog(project.rockers(), project.pushrods(),
+                            session.linkage().linkageTemplate(),
                             project.mirror(), m_context.hardpoints()->table(),
                             session.hardpoints().baseline(), m_context.window());
         if (dialog.exec() != QDialog::Accepted) return;

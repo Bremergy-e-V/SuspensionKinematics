@@ -269,25 +269,25 @@ distance from the centreline — worth doing when the geometry is the chassis on
 own. The targets are kept in the project, so reopening the dialog starts
 where you left it.
 
-The **pushrod, rocker, damper and anti-roll bar** are generated too, from a few
-placement inputs per axle:
+### The pushrod, the rocker and the damper
 
-- the pushrod pickup, on the wishbone the template's `pushrod.mount` names — how
-  far along it from the ball joint, and how far above its plane;
-- the rocker pivot's position (its axis runs along the car) and its arm to the
-  pushrod, which the pushrod meets square;
-- the damper arm's angle from the pushrod's, the damper's length, and the
-  **installation ratio** — the one real target here. The damper's arm on the
-  rocker is sized so that ratio comes out exactly at design, and the damper is
-  laid square to its arm so that bump closes it;
-- the anti-roll bar by its four points (see *The anti-roll bar* under Parts):
-  the drop link's pickup on the rocker, or on the body the template's
-  `antiRollBar.mount` names, the drop link's length, the bar's arm, and the
-  bearing's inset.
+These are packaging rather than a consequence of the targets, and have two dialogs
+of their own on the Linkage tab.
 
-Each group has its own switch per axle. Untick it to keep a rocker you placed by
-hand exactly where it is. A bar that hangs off the rocker is not generated
-without one, and the dialog says so.
+**Rocker** sets each rocker's shape: its arms, the angles between them, and the
+damper.
+
+**Pushrod and Damper** says how each corner's spring is worked -- to a rocker, in
+line with the damper, or by the damper alone -- and where the ends go. The ideal
+pushrod is square to its wishbone's pivot axis, in the plane the wishbone swings
+through. You give the height at the chassis; the inner end is found there, and an
+offset forward, inboard and up is measured from that ideal position. The outer end
+goes on the line to the ball joint, or at an offset of your own from it.
+
+A rocker is moved to the pushrod's inner end as one part, and its axis turned so the
+pushrod lies in its plane; you can also keep its axis, or leave it where it is. While
+the pushrod places it, changing an arm in **Rocker** moves the pivot and leaves the
+pushrod alone. The dialog shows the angles the pushrod makes with its wishbone.
 
 ### The configuration table
 
