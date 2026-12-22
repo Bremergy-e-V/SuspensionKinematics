@@ -3,6 +3,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include <optional>
+
 namespace suspkin {
 
 /// Which end of the car an axle's targets describe. It decides where the axle
@@ -95,6 +97,15 @@ struct DesignParameters {
     double loadedRadius = 228.6;   ///< the wheel centre's height above the ground
     double rimRadius = 127.0;      ///< a ball joint further from the wheel axis is outside the rim
 
+    /// Whether the side view is set by the car's pitch centre instead of by each
+    /// axle's anti-dive or anti-lift. The two say the same thing: the pitch
+    /// centre is where the lines from the front and rear contact patches through
+    /// their side-view instant centres cross, and an anti is one line's slope.
+    /// How long each swing arm is along its line is a target of its own.
+    bool usePitchCentre = false;
+    double pitchCentreBehind = 1026.0; ///< rearward of the front wheel centre, mm
+    double pitchCentreHeight = 55.0;   ///< above the ground, mm
+
     /// Put the inboard pivots against the imported geometry, a clearance off
     /// its surface, rather than on the pivot lines. Only worth it when that
     /// geometry is the chassis on its own.
@@ -119,6 +130,24 @@ struct DesignParameters {
 
     bool operator==(const DesignParameters& other) const = default;
 };
+
+/// The share of the braking the axle at @p position does, 0 to 1.
+double brakeShare(const DesignParameters& parameters, AxlePosition position);
+
+/// Where the antis of @p parameters put the car's pitch centre, as the two
+/// numbers it is given by. Nothing when the two axles' lines never cross, or an
+/// axle does no braking and so has no line.
+struct DesignPitchCentre {
+    double behind = 0.0; ///< rearward of the front wheel centre, mm
+    double height = 0.0;
+};
+std::optional<DesignPitchCentre> pitchCentreFromAntis(const DesignParameters& parameters);
+
+/// The anti-dive or anti-lift, in percent, that the pitch centre of
+/// @p parameters gives the axle at @p position. Nothing when it has none: no
+/// braking there, a centre of gravity on the ground, or the pitch centre
+/// straight above the axle.
+std::optional<double> antiFromPitchCentre(const DesignParameters& parameters, AxlePosition position);
 
 /// The manifest's form, next to the mirror rule and the wheels. Round-trip
 /// safe, and a key that is missing reads back as its default -- so a manifest

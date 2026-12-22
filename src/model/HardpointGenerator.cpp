@@ -53,6 +53,31 @@ bool linePlane(const Vec3& origin, const Vec3& direction, const Vec3& onPlane, c
     return true;
 }
 
+/// How steeply an axle's side-view swing arm climbs toward the other axle, from
+/// its anti-dive or anti-lift and the share of the braking it does -- over the
+/// whole wheelbase. Level, with a warning, on an axle that does no braking.
+double climbFromAnti(const DesignParameters& p, AxlePosition axle, QStringList* warnings)
+{
+    const double anti = p.axle(axle).antiPercent;
+    if (anti == 0.0) return 0.0;
+    const double share = brakeShare(p, axle);
+    if (share > 1e-9) return (anti / 100.0) * p.cogHeight / (p.wheelbase * share);
+    *warnings << tr("This axle does none of the braking, so anti-%1 means nothing "
+                    "here; the side-view swing arm is level.")
+                     .arg(axle == AxlePosition::Front ? tr("dive") : tr("lift"));
+    return 0.0;
+}
+
+/// The same climb from the car's pitch centre: straight at it from the contact
+/// patch at @p patchX. Nothing when it is right above or below that patch.
+std::optional<double> climbToPitchCentre(const DesignParameters& p, double frontWheelX, double patchX,
+                                         double towardOtherAxle)
+{
+    const double run = towardOtherAxle * (frontWheelX - p.pitchCentreBehind - patchX);
+    if (std::abs(run) < 1.0) return std::nullopt;
+    return p.pitchCentreHeight / run;
+}
+
 } // namespace
 
 QString designRoleLabel(DesignRole role)
@@ -139,7 +164,8 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
     // 1. The wheel centre: along the wheelbase from the weight distribution,
     //    the loaded radius up.
     const double w = p.frontWeight / 100.0;
-    Vec3 wc(front ? p.cogX + p.wheelbase * (1.0 - w) : p.cogX - p.wheelbase * w,
+    const double frontWheelX = p.cogX + p.wheelbase * (1.0 - w);
+    Vec3 wc(front ? frontWheelX : p.cogX - p.wheelbase * w,
             s * a.track / 2.0, p.loadedRadius);
 
     // 2. Which way the wheel points: static toe and camber in one direction,
@@ -207,23 +233,20 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
     out.rollCentre = Vec3(wc.x, cp.y - s * a.frontViewSwingArm,
                           a.rollCentreHeight * a.frontViewSwingArm / halfTrack);
 
-    // 7. The side-view instant centre, from the anti-dive (or anti-lift) and
-    //    the share of the braking this axle does -- over the whole wheelbase --
-    //    then walked out from the contact patch, toward the other axle, by the
-    //    side-view swing arm.
-    const double share = front ? p.frontBrakeBias / 100.0 : 1.0 - p.frontBrakeBias / 100.0;
-    double theta = 0.0;
-    if (a.antiPercent != 0.0) {
-        if (share > 1e-9) {
-            theta = std::atan((a.antiPercent / 100.0) * p.cogHeight / (p.wheelbase * share));
-        } else {
-            out.warnings << tr("This axle does none of the braking, so anti-%1 means nothing "
-                               "here; the side-view swing arm is level.")
-                                .arg(front ? tr("dive") : tr("lift"));
-        }
-    }
+    // 7. The side-view instant centre, on the line that the anti-dive (or
+    //    anti-lift) or the car's pitch centre asks for, walked out from the
+    //    contact patch, toward the other axle, by the side-view swing arm. In the
+    //    wheel centre's own longitudinal plane, which is where the solver reads
+    //    it back.
     const double toward = front ? -1.0 : 1.0;
-    out.pitchCentre = Vec3(cp.x + toward * a.sideViewSwingArm * std::cos(theta), cp.y,
+    const std::optional<double> climb = p.usePitchCentre
+                                            ? climbToPitchCentre(p, frontWheelX, cp.x, toward)
+                                            : climbFromAnti(p, axle, &out.warnings);
+    if (!climb)
+        return fail(tr("The pitch centre is right above or below this axle's contact patch, so no "
+                       "swing arm points at it."));
+    const double theta = std::atan(*climb);
+    out.pitchCentre = Vec3(cp.x + toward * a.sideViewSwingArm * std::cos(theta), wc.y,
                            cp.z + a.sideViewSwingArm * std::sin(theta));
 
     // 8. Each wishbone's plane holds its ball joint and both instant centres:

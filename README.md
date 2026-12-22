@@ -244,7 +244,8 @@ nothing to undo.
 upright and the steering from vehicle targets: wheelbase and track, weight
 distribution and brake bias, loaded radius, static camber and toe, caster and
 kingpin inclination, scrub radius and trail, the roll centre and the front-view
-swing arm, anti-dive or anti-lift and the side-view swing arm, the ball joint
+swing arm, anti-dive and anti-lift -- or the car's pitch centre, which sets both --
+and the side-view swing arm, the ball joint
 heights, the planform of each wishbone leg, and the steering arm. The defaults are
 the 2025 car.
 

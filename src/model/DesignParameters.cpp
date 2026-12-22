@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 
+#include <cmath>
+
 namespace suspkin {
 namespace {
 
@@ -76,6 +78,8 @@ constexpr CarField kCarFields[] = {
     { "loadedRadius", &DesignParameters::loadedRadius },
     { "rimRadius", &DesignParameters::rimRadius },
     { "chassisClearance", &DesignParameters::chassisClearance },
+    { "pitchCentreBehind", &DesignParameters::pitchCentreBehind },
+    { "pitchCentreHeight", &DesignParameters::pitchCentreHeight },
 };
 
 QJsonObject axleToJson(const AxleDesign& axle)
@@ -134,12 +138,44 @@ AxleDesign DesignParameters::rearDefaults()
     return rear;
 }
 
+double brakeShare(const DesignParameters& parameters, AxlePosition position)
+{
+    const double front = parameters.frontBrakeBias / 100.0;
+    return position == AxlePosition::Front ? front : 1.0 - front;
+}
+
+std::optional<DesignPitchCentre> pitchCentreFromAntis(const DesignParameters& p)
+{
+    // Each line's slope is anti * h / (wheelbase * share), up toward the other
+    // axle; they cross where both have climbed to one height.
+    const auto climb = [&p](AxlePosition position) -> std::optional<double> {
+        const double share = brakeShare(p, position);
+        if (!(share > 1e-9 && p.wheelbase > 0.0)) return std::nullopt;
+        return p.axle(position).antiPercent / 100.0 * p.cogHeight / (p.wheelbase * share);
+    };
+    const std::optional<double> front = climb(AxlePosition::Front);
+    const std::optional<double> rear = climb(AxlePosition::Rear);
+    if (!front || !rear || std::abs(*front + *rear) < 1e-9) return std::nullopt;
+    const double behind = p.wheelbase * *rear / (*front + *rear);
+    return DesignPitchCentre{ behind, *front * behind };
+}
+
+std::optional<double> antiFromPitchCentre(const DesignParameters& p, AxlePosition position)
+{
+    const double share = brakeShare(p, position);
+    const double run =
+        position == AxlePosition::Front ? p.pitchCentreBehind : p.wheelbase - p.pitchCentreBehind;
+    if (!(share > 1e-9 && p.cogHeight > 0.0) || std::abs(run) < 1e-9) return std::nullopt;
+    return 100.0 * (p.pitchCentreHeight / run) * p.wheelbase * share / p.cogHeight;
+}
+
 QJsonObject designParametersToJson(const DesignParameters& parameters)
 {
     QJsonObject object;
     for (const CarField& field : kCarFields)
         object.insert(QLatin1String(field.key), parameters.*field.member);
     object.insert(QStringLiteral("useChassis"), parameters.useChassis);
+    object.insert(QStringLiteral("usePitchCentre"), parameters.usePitchCentre);
     object.insert(QStringLiteral("side"), parameters.side == DesignSide::Left
                                               ? QStringLiteral("left")
                                               : QStringLiteral("right"));
@@ -156,6 +192,8 @@ DesignParameters designParametersFromJson(const QJsonObject& object)
             object.value(QLatin1String(field.key)).toDouble(parameters.*field.member);
     }
     parameters.useChassis = object.value(QStringLiteral("useChassis")).toBool(parameters.useChassis);
+    parameters.usePitchCentre =
+        object.value(QStringLiteral("usePitchCentre")).toBool(parameters.usePitchCentre);
     parameters.side = object.value(QStringLiteral("side")).toString() == QLatin1String("right")
                           ? DesignSide::Right
                           : DesignSide::Left;

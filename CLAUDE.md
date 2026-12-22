@@ -495,6 +495,15 @@ a double wishbone. Do not put them back in.
   drawing each arm from its pivot to its ball joint and flattening that: it
   ignores a caster's worth of fore-aft offset, and on an inclined pivot axis it
   read a real car's front roll centre as 6.3 mm where its workbook said 10.
+- **The side view is set by the antis or by the pitch centre**
+  (`DesignParameters::usePitchCentre`), and they are one thing: an anti is the
+  slope of an axle's side-view line, and the pitch centre is where the two lines
+  cross (`pitchCentreFromAntis()`, `antiFromPitchCentre()`). The side-view swing
+  arm's length is neither -- it moves no pitch centre -- so it stays a target of
+  its own either way. Switching the dialog to the pitch centre starts it from the
+  antis, so nothing moves. The generated side-view centre lies in the *wheel
+  centre's* longitudinal plane, where the solver reads it; in the patch's, a
+  cambered wheel missed the pitch centre asked for.
 - **Generation is one-shot.** The dialog previews; nothing moves until Generate.
   The targets are saved even on Cancel -- they are the user's work -- but
   changing one never re-positions a point by itself.
@@ -508,7 +517,9 @@ a double wishbone. Do not put them back in.
   was generated with written over them, before the points go in. Otherwise the
   stated angles would outrank the wheel axis just placed, and the scrub, trail
   and roll centre built off the generator's camber would come out wrong. An axle
-  with none keeps reading its angles off the new points.
+  with none keeps reading its angles off the new points. The other way round,
+  the dialog *opens* on the stated angles (`withStatedAngles()`), so it and
+  Linkage > Camber and Toe never show two numbers for one angle.
 - `planDesign()` names points through the table-aware `instantiateMechanism()`,
   so a workbook still on a point's former name gets that point moved, not a
   second one beside it. Folding named points into the table, mirroring them and

@@ -28,6 +28,10 @@ constexpr int kPlanDelayMs = 120;
 constexpr int kFront = 0;
 constexpr int kRear = 1;
 
+/// What sets the side view, in the order the dialog lists them.
+constexpr int kSideViewByAnti = 0;
+constexpr int kSideViewByPitchCentre = 1;
+
 /// What a number in the axle columns is measured in. Short, because it is
 /// written once per row of the table below.
 enum Unit { Mm, Deg, Pct };
@@ -118,6 +122,65 @@ void GenerateDialog::addHeading(QGridLayout* grid, int* row, const QString& text
     auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(text.toHtmlEscaped()), this);
     heading->setContentsMargins(0, *row == 0 ? 0 : 10, 0, 2);
     grid->addWidget(heading, (*row)++, 0, 1, 3);
+}
+
+void GenerateDialog::addPitchCentre(QGridLayout* grid, int* row)
+{
+    const auto addRow = [&](const QString& text, QWidget* field, const QString& tip) {
+        auto* label = new QLabel(text, this);
+        label->setToolTip(tip);
+        field->setToolTip(tip);
+        grid->addWidget(label, *row, 0);
+        grid->addWidget(field, (*row)++, 1, 1, 2);
+    };
+    m_sideView = new QComboBox(this);
+    m_sideView->addItem(tr("Anti-dive / anti-lift"));
+    m_sideView->addItem(tr("Pitch centre"));
+    addRow(tr("Side view set by"), m_sideView,
+           tr("The pitch centre is where the lines from the front and rear contact patches through "
+              "their side-view instant centres cross. Anti-dive and anti-lift are those lines' "
+              "slopes, so either pair of numbers sets the other."));
+    m_pitchBehind = number(-20000, 20000, 1, tr(" mm"), QString());
+    addRow(tr("Pitch centre, behind the front axle"), m_pitchBehind,
+           tr("Distance along the car (X) from the front wheel centres back to the pitch centre."));
+    m_pitchHeight = number(-3000, 3000, 1, tr(" mm"), QString());
+    addRow(tr("Pitch centre, height"), m_pitchHeight,
+           tr("Height of the pitch centre above the ground (Z)."));
+    m_carNumbers.push_back(CarNumber{ &DesignParameters::pitchCentreBehind, m_pitchBehind });
+    m_carNumbers.push_back(CarNumber{ &DesignParameters::pitchCentreHeight, m_pitchHeight });
+    connect(m_sideView, &QComboBox::currentIndexChanged, this, [this](int index) {
+        syncSideView();
+        if (m_loading) return;
+        if (index == kSideViewByPitchCentre) startPitchCentreFromAntis();
+        schedulePlan();
+    });
+}
+
+void GenerateDialog::syncSideView()
+{
+    const bool byPitchCentre = m_sideView->currentIndex() == kSideViewByPitchCentre;
+    m_pitchBehind->setEnabled(byPitchCentre);
+    m_pitchHeight->setEnabled(byPitchCentre);
+    for (QDoubleSpinBox* anti : m_anti) anti->setEnabled(!byPitchCentre);
+}
+
+void GenerateDialog::startPitchCentreFromAntis()
+{
+    const std::optional<DesignPitchCentre> now = pitchCentreFromAntis(parameters());
+    if (!now) return; // the lines never cross: what the fields hold stands
+    m_pitchBehind->setValue(now->behind);
+    m_pitchHeight->setValue(now->height);
+}
+
+void GenerateDialog::showAntisOfPitchCentre()
+{
+    if (m_sideView->currentIndex() != kSideViewByPitchCentre) return;
+    const DesignParameters targets = parameters();
+    m_loading = true;
+    for (int column = 0; column < 2; ++column)
+        if (const std::optional<double> anti = antiFromPitchCentre(targets, positionOf(column)))
+            m_anti[column]->setValue(*anti);
+    m_loading = false;
 }
 
 QWidget* GenerateDialog::buildTargets()
@@ -275,11 +338,13 @@ QWidget* GenerateDialog::buildTargets()
           "patches." },
         { nullptr, "Static camber", &AxleDesign::camber, -15, 15, 2, Deg,
           "Lean of the wheel in front view, relative to vertical. Negative leans the top of the "
-          "wheel inboard, toward the centreline." },
+          "wheel inboard, toward the centreline. The same angle as in Linkage > Camber and Toe: "
+          "stated there, it starts from there, and Generate writes it back." },
         { nullptr, "Static toe", &AxleDesign::toe, -10, 10, 3, Deg,
           "Angle of the wheel in top view, relative to the car's X axis. Positive (toe-in) "
           "points the front of the wheel inboard. It is stored as the wheel-axis point, the "
-          "only way a hardpoint table can state toe." },
+          "only way a hardpoint table can state toe. The same angle as in Linkage > Camber and "
+          "Toe: stated there, it starts from there, and Generate writes it back." },
         { "Steering axis", "Caster", &AxleDesign::caster, -45, 45, 2, Deg,
           "Lean of the steering axis in side view, relative to vertical. Positive leans the top "
           "of the axis rearward." },
@@ -303,11 +368,13 @@ QWidget* GenerateDialog::buildTargets()
           "camber change in bump." },
         { nullptr, "Anti-dive / anti-lift", &AxleDesign::antiPercent, -200, 300, 1, Pct,
           "Percentage of the braking load transfer taken by the suspension geometry instead of "
-          "the springs. Front: anti-dive, rear: anti-lift. 0 % = none, 100 % = full." },
+          "the springs. Front: anti-dive, rear: anti-lift. 0 % = none, 100 % = full. Worked out "
+          "from the pitch centre while that sets the side view." },
         { nullptr, "Side-view swing arm", &AxleDesign::sideViewSwingArm, 1, 1e7, 0, Mm,
           "In side view: the distance from the contact patch to the side-view instant centre, "
           "measured toward the other axle (rearward for the front axle, forward for the rear). "
-          "Its angle comes from the anti-dive / anti-lift above." },
+          "Its angle comes from the anti-dive / anti-lift or the pitch centre above, neither of "
+          "which it moves: its length sets how fast they change with travel, and the caster." },
         { "Wishbones", "Upper ball joint, height above wheel centre", &AxleDesign::upperJointHeight,
           -500, 500, 1, Mm,
           "Vertical distance (Z) from the wheel centre up to the upper ball joint. The joint is "
@@ -400,11 +467,14 @@ QWidget* GenerateDialog::buildTargets()
                 ++row;
             }
         }
+        const bool isAnti = spec.member == &AxleDesign::antiPercent;
+        if (isAnti) addPitchCentre(grid, &row);
         AxleNumber field{ spec.member, { nullptr, nullptr } };
         for (int column = 0; column < 2; ++column) {
             field.spin[column] = number(spec.minimum, spec.maximum, spec.decimals,
                                         suffixOf(spec.unit), tr(spec.tip));
             grid->addWidget(field.spin[column], row, 1 + column);
+            if (isAnti) m_anti[column] = field.spin[column];
         }
         auto* label = new QLabel(tr(spec.label), host);
         label->setToolTip(tr(spec.tip));
@@ -484,6 +554,8 @@ void GenerateDialog::load(const DesignParameters& parameters)
     for (const CarNumber& field : m_carNumbers) field.spin->setValue(parameters.*field.member);
     m_useChassis->setChecked(m_chassisAvailable && parameters.useChassis);
     m_side->setCurrentIndex(m_side->findData(int(parameters.side)));
+    m_sideView->setCurrentIndex(parameters.usePitchCentre ? kSideViewByPitchCentre : kSideViewByAnti);
+    syncSideView();
 
     for (int column = 0; column < 2; ++column) {
         const AxleDesign& axle = parameters.axle(positionOf(column));
@@ -505,6 +577,7 @@ DesignParameters GenerateDialog::parameters() const
     // the stored answer stays until there is geometry to ask the question of.
     if (m_chassisAvailable) parameters.useChassis = m_useChassis->isChecked();
     parameters.side = static_cast<DesignSide>(m_side->currentData().toInt());
+    parameters.usePitchCentre = m_sideView->currentIndex() == kSideViewByPitchCentre;
 
     for (int column = 0; column < 2; ++column) {
         AxleDesign& axle = parameters.axle(positionOf(column));
@@ -526,6 +599,7 @@ void GenerateDialog::schedulePlan()
 void GenerateDialog::rebuildPlan()
 {
     m_timer->stop();
+    showAntisOfPitchCentre();
     const DesignParameters targets = parameters();
     const MeshQuery* chassis =
         (targets.useChassis && m_chassisAvailable && m_chassis) ? m_chassis() : nullptr;

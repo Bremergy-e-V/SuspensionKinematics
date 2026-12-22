@@ -63,7 +63,7 @@ private:
         const LinkageTemplate& templ = session.linkage().linkageTemplate();
         if (!templ.canSimulate() || templ.corners.empty()) return;
 
-        const DesignParameters seed = project.design().value_or(initialDesign());
+        const DesignParameters seed = withStatedAngles(project.design().value_or(initialDesign()));
         GenerateDialog dialog(
             seed, templ, project.mirror(), m_context.hardpoints()->table(),
             session.hardpoints().baseline(), m_context.viewport()->hasMesh(),
@@ -102,6 +102,21 @@ private:
         // with these points.
         session.recordEdit(tr("Generate from design"));
         showOutcome(plan);
+    }
+
+    /// @p design with the camber and toe the project states for its axles under
+    /// Linkage > Camber and Toe. They outrank what was typed here last, and the
+    /// two dialogs are to show one number.
+    DesignParameters withStatedAngles(DesignParameters design) const
+    {
+        const QHash<QString, StaticAlignment>& alignment = m_context.project().alignment();
+        for (AxleDesign* axle : { &design.front, &design.rear }) {
+            const auto stated = alignment.constFind(axle->corner);
+            if (stated == alignment.constEnd()) continue;
+            axle->camber = stated->camber;
+            axle->toe = stated->toe;
+        }
+        return design;
     }
 
     /// An axle whose static angles the project states would have them win over
