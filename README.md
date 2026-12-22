@@ -244,8 +244,7 @@ nothing to undo.
 upright and the steering from vehicle targets: wheelbase and track, weight
 distribution and brake bias, loaded radius, static camber and toe, caster and
 kingpin inclination, scrub radius and trail, the roll centre and the front-view
-swing arm, anti-dive and anti-lift -- or the car's pitch centre, which sets both --
-and the side-view swing arm, the ball joint
+swing arm, anti-dive or anti-lift and the pitch centre height, the ball joint
 heights, the planform of each wishbone leg, and the steering arm. The defaults are
 the 2025 car.
 
@@ -266,7 +265,8 @@ applied for you. With geometry imported, **Place chassis pivots on the imported
 chassis surface** extends each wishbone leg inboard until it meets the chassis and
 puts the pivot there, *Chassis clearance* off the surface, instead of at the pivot
 distance from the centreline — worth doing when the geometry is the chassis on its
-own. The targets are kept in the project, so reopening the dialog starts
+own. A leg that misses the chassis goes to the pivot distance after all, which you set
+right below it. The targets are kept in the project, so reopening the dialog starts
 where you left it.
 
 ### The pushrod, the rocker and the damper
@@ -280,14 +280,14 @@ damper.
 **Pushrod and Damper** says how each corner's spring is worked -- to a rocker, in
 line with the damper, or by the damper alone -- and where the ends go. The ideal
 pushrod is square to its wishbone's pivot axis, in the plane the wishbone swings
-through. You give the height at the chassis; the inner end is found there, and an
-offset forward, inboard and up is measured from that ideal position. The outer end
+through. Without a rocker you give the height at the chassis; the inner end is found there, and
+an offset forward, inboard and up is measured from that ideal position. The outer end
 goes on the line to the ball joint, or at an offset of your own from it.
 
-A rocker is moved to the pushrod's inner end as one part, and its axis turned so the
-pushrod lies in its plane; you can also keep its axis, or leave it where it is. While
-the pushrod places it, changing an arm in **Rocker** moves the pivot and leaves the
-pushrod alone. The dialog shows the angles the pushrod makes with its wishbone.
+A rocker is slid along the car, as one part, until its pushrod is ideal; its height,
+its distance from the centreline and its axis stay what you set in **Rocker**. You can
+also leave it where it is. The dialog shows the angles the pushrod makes with its
+wishbone.
 
 ### The configuration table
 

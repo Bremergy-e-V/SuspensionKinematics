@@ -72,16 +72,12 @@ private:
     QDoubleSpinBox* number(double minimum, double maximum, int decimals, const QString& suffix,
                            const QString& tip);
     void addHeading(QGridLayout* grid, int* row, const QString& text);
-    /// What sets the side view, and the pitch centre when that does: the car's,
-    /// so one field across both axles' columns.
-    void addPitchCentre(QGridLayout* grid, int* row);
-    /// Open the fields that set the side view, and close the others.
-    void syncSideView();
-    /// Start the pitch centre from where the antis put it, so that switching to
-    /// it moves nothing.
-    void startPitchCentreFromAntis();
-    /// While the pitch centre sets the side view: the antis it comes to.
-    void showAntisOfPitchCentre();
+    /// What the side view comes to: each axle's swing arm, and the car's own
+    /// pitch centre.
+    QStringList sideViewFacts() const;
+    /// Say what the pivot distances are for: every pivot, or only those whose leg
+    /// misses the chassis.
+    void labelPivotDistances();
     void load(const DesignParameters& parameters);
     void schedulePlan();
     void rebuildPlan();
@@ -103,10 +99,8 @@ private:
     QComboBox* m_advised[2] = { nullptr, nullptr };
     QComboBox* m_side = nullptr;
     QCheckBox* m_useChassis = nullptr;
-    QComboBox* m_sideView = nullptr;
-    QDoubleSpinBox* m_pitchBehind = nullptr;
-    QDoubleSpinBox* m_pitchHeight = nullptr;
-    QDoubleSpinBox* m_anti[2] = { nullptr, nullptr };
+    QLabel* m_upperPivotLabel = nullptr;
+    QLabel* m_lowerPivotLabel = nullptr;
 
     QLabel* m_summary = nullptr;
     QTreeWidget* m_preview = nullptr;

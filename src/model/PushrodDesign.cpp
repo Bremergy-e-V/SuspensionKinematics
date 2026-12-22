@@ -2,6 +2,7 @@
 
 #include "geom/MeshQuery.h"
 #include "model/Mechanism.h"
+#include "model/RockerDesign.h"
 
 #include <QCoreApplication>
 #include <QJsonObject>
@@ -33,7 +34,6 @@ struct PlacementName {
 constexpr PlacementName kPlacementNames[] = {
     { RockerPlacement::Stays, "stays" },
     { RockerPlacement::Follows, "follows" },
-    { RockerPlacement::FollowsSquare, "followsSquare" },
 };
 
 Vec3 positionOf(const Hardpoint& point) { return Vec3(point.coord[0], point.coord[1], point.coord[2]); }
@@ -53,11 +53,17 @@ struct SwingPlane {
     Vec3 inboard; ///< unit, level, towards the centreline
 };
 
+/// @p armAxis as a unit vector. One with next to no length along the car is no
+/// wishbone's, and is taken to run straight along it.
+Vec3 usableArmAxis(const Vec3& armAxis)
+{
+    const Vec3 axis = armAxis.normalized();
+    return std::abs(axis.x) < 1e-3 ? Vec3(1.0, 0.0, 0.0) : axis;
+}
+
 SwingPlane swingPlaneOf(const Vec3& armAxis, double side)
 {
-    Vec3 axis = armAxis.normalized();
-    // A pivot axis with next to no length along the car is no wishbone's.
-    if (std::abs(axis.x) < 1e-3) axis = Vec3(1.0, 0.0, 0.0);
+    const Vec3 axis = usableArmAxis(armAxis);
     SwingPlane plane;
     plane.up = Vec3(0.0, 0.0, 1.0) - axis * axis.z;
     plane.inboard = Vec3(-axis.y, axis.x, 0.0).normalized();
@@ -106,12 +112,22 @@ void placeInboard(const PushrodDesign& design, const Vec3& pickup, const Vec3& a
     out->inboard.y -= side * shift.y;
 }
 
-/// The outboard end where the custom offset puts it: @p side turns "inboard"
-/// into the sign of y.
-void placeOutboardAtShift(const PushrodDesign& design, double side, PushrodPoints* out)
+/// +1 for a corner on the left, -1 on the right.
+double sideOf(const Vec3& ballJoint) { return ballJoint.y >= 0.0 ? 1.0 : -1.0; }
+
+/// The outboard end where the custom offset puts it.
+Vec3 outboardAtShift(const PushrodDesign& design, const Vec3& ballJoint)
 {
     const Vec3& shift = design.outboardShift;
-    out->outboard = out->ballJoint + Vec3(shift.x, -side * shift.y, shift.z);
+    return ballJoint + Vec3(shift.x, -sideOf(ballJoint) * shift.y, shift.z);
+}
+
+/// A point the ideal pushrod's swing plane goes through. Off the ball joint, the
+/// pushrod is square through its own outer end; on the line, that end and the
+/// ball joint are in one swing plane.
+Vec3 squareThrough(const PushrodDesign& design, const Vec3& ballJoint)
+{
+    return design.customOutboard ? outboardAtShift(design, ballJoint) : ballJoint;
 }
 
 /// The outboard end on the line from the ball joint to the chassis end, the
@@ -188,7 +204,6 @@ struct CornerWork {
     QStringList optionalParts;
     QStringList warnings;
     QStringList fromTemplate; ///< names whose settings are what the template implies
-    std::optional<RockerDesign> rocker; ///< moved to the pushrod's inner end
     QString angles;
 
     void place(const QString& name, const Vec3& at, const HardpointConfig& settings)
@@ -214,44 +229,24 @@ Vec3 armAxisOf(const MechanismTemplate& named, bool upper, const HardpointTable&
     return (*front - *rear).normalized();
 }
 
-/// The rocker a pushrod is about to move, with the drop link the table hangs on
-/// it even when its design does not say so: it is one part, and moves as one.
-RockerDesign rockerToMove(const PushrodDesign& design, const std::vector<RockerDesign>& rockers,
-                          const LinkageTemplate& templ, const MirrorSpec& mirror,
-                          const HardpointTable& current)
+std::optional<Vec3> ballJointOf(const PushrodDesign& design, const MechanismTemplate& named,
+                                const HardpointTable& table)
 {
-    RockerDesign rocker = currentRocker(design.corner, rockers, templ, mirror, current);
-    if (rocker.antiRollArmUsed) return rocker;
-    if (const std::optional<RockerDesign> held =
-            measureRocker(design.corner, templ, mirror, current, rocker)) {
-        rocker.antiRollArmUsed = held->antiRollArmUsed;
-        rocker.antiRollArm = held->antiRollArm;
-        rocker.antiRollArmAngle = held->antiRollArmAngle;
-    }
-    return rocker;
+    return pointAt(table, design.arm == PickupArm::Upper ? named.upperOuter : named.lowerOuter);
 }
 
-/// Move the corner's rocker so its pushrod arm ends where the pushrod does.
-/// False, with a warning, when it cannot be.
-bool moveRocker(const PushrodDesign& design, const PushrodPoints& points, const Vec3& armAxis,
-                RockerDesign rocker, const MechanismTemplate& named, CornerWork* work)
+/// The corner's rocker, every point of it, @p slide along the car.
+void slideRocker(const MechanismTemplate& named, const HardpointTable& current, double slide,
+                 CornerWork* work)
 {
-    if (design.rocker == RockerPlacement::FollowsSquare)
-        rocker = rockerSquareTo(rocker, points.outboard - points.inboard, armAxis);
-    work->rocker = rockerReaching(rocker, points.inboard);
-    if (!work->rocker) {
-        work->warnings << tr("%1: a rocker of this shape would have its pivot across the "
-                             "centreline. Move the inboard end outboard, or change the rocker in "
-                             "Linkage > Rocker.")
-                              .arg(design.corner);
-        return false;
-    }
-    const HardpointTable placed = nameRockerPoints(layOutRocker(*work->rocker), named);
-    for (const Hardpoint& point : placed.points) {
+    for (const QString& name : rockerPointNames(named, current)) {
+        Hardpoint point;
+        point.name = name;
+        const Vec3 moved = *pointAt(current, name) + Vec3(slide, 0.0, 0.0);
+        for (int k = 0; k < 3; ++k) point.coord[k] = moved[k];
         work->points.points.push_back(point);
-        work->fromTemplate << point.name;
+        work->fromTemplate << name;
     }
-    return true;
 }
 
 QString anglesText(const PushrodDesign& design, const PushrodAngles& angles)
@@ -263,15 +258,13 @@ QString anglesText(const PushrodDesign& design, const PushrodAngles& angles)
 }
 
 void planCorner(const PushrodDesign& design, const LinkageTemplate& templ, const MirrorSpec& mirror,
-                const HardpointTable& current, const MeshQuery* chassis,
-                const std::vector<RockerDesign>& rockers, CornerWork* work)
+                const HardpointTable& current, const MeshQuery* chassis, CornerWork* work)
 {
     const MechanismTemplate& roles = templ.mechanism;
     const MechanismTemplate named =
         instantiateMechanism(roles, design.corner, false, mirror, current);
     const bool upper = design.arm == PickupArm::Upper;
-    const std::optional<Vec3> ballJoint =
-        pointAt(current, upper ? named.upperOuter : named.lowerOuter);
+    const std::optional<Vec3> ballJoint = ballJointOf(design, named, current);
     if (!ballJoint) {
         work->warnings << tr("%1: the table has no %2 ball joint to lay the pushrod off from.")
                               .arg(design.corner, upper ? tr("upper") : tr("lower"));
@@ -279,8 +272,11 @@ void planCorner(const PushrodDesign& design, const LinkageTemplate& templ, const
     }
 
     const Vec3 armAxis = armAxisOf(named, upper, current);
-    const PushrodPoints points =
-        layOutPushrod(design, *ballJoint, pointAt(current, named.pushrodInner), chassis, armAxis);
+    std::optional<Vec3> armEnd = pointAt(current, named.pushrodInner);
+    const std::optional<RockerHold> hold = rockerHoldOf(design, templ, mirror, current);
+    const double slide = hold && armEnd ? hold->slideFor(*armEnd) : 0.0;
+    if (armEnd) armEnd->x += slide;
+    const PushrodPoints points = layOutPushrod(design, *ballJoint, armEnd, chassis, armAxis);
     if (!points.ok) {
         work->warnings << tr("%1: %2").arg(design.corner, points.error);
         return;
@@ -305,10 +301,7 @@ void planCorner(const PushrodDesign& design, const LinkageTemplate& templ, const
 
     switch (design.layout) {
     case PushrodLayout::Rocker:
-        if (design.rocker != RockerPlacement::Stays
-            && !moveRocker(design, points, armAxis,
-                           rockerToMove(design, rockers, templ, mirror, current), named, work))
-            return;
+        if (hold) slideRocker(named, current, slide, work);
         work->place(named.pushrodOuter, points.outboard, joint(PointType::Solved, pushrod, arm));
         break;
     case PushrodLayout::InlineDamper:
@@ -390,31 +383,50 @@ PushrodAngles pushrodAngles(const Vec3& pushrod, const Vec3& armAxis, const Vec3
     return PushrodAngles{ 90.0 - leaning(armAxis), leaning(cross(armAxis, acrossArm)) };
 }
 
+double RockerHold::slideFor(const Vec3& armEnd) const
+{
+    const Vec3 axis = usableArmAxis(armAxis);
+    const double slide = offsetX - dot(armEnd - through, axis) / axis.x;
+    // Already there, but for the last digits: it is not to read as a move.
+    return std::abs(slide) < 1e-9 ? 0.0 : slide;
+}
+
+std::optional<RockerHold> rockerHoldOf(const PushrodDesign& design, const LinkageTemplate& templ,
+                                       const MirrorSpec& mirror, const HardpointTable& table)
+{
+    if (design.layout != PushrodLayout::Rocker || design.rocker == RockerPlacement::Stays)
+        return std::nullopt;
+    const MechanismTemplate named =
+        instantiateMechanism(templ.mechanism, design.corner, false, mirror, table);
+    const std::optional<Vec3> ballJoint = ballJointOf(design, named, table);
+    if (!ballJoint) return std::nullopt;
+    return RockerHold{ squareThrough(design, *ballJoint),
+                       armAxisOf(named, design.arm == PickupArm::Upper, table), design.inboardShift.x };
+}
+
 PushrodPoints layOutPushrod(const PushrodDesign& design, const Vec3& ballJoint,
                             const std::optional<Vec3>& rockerPickup, const MeshQuery* chassis,
                             const Vec3& armAxis)
 {
     PushrodPoints out;
     out.ballJoint = ballJoint;
-    const double side = ballJoint.y >= 0.0 ? 1.0 : -1.0;
+    const double side = sideOf(ballJoint);
 
-    if (design.customOutboard) placeOutboardAtShift(design, side, &out);
-
-    if (design.layout == PushrodLayout::Rocker && design.rocker == RockerPlacement::Stays) {
+    if (design.layout == PushrodLayout::Rocker) {
         if (!rockerPickup) {
-            out.error = tr("There is no rocker to run the pushrod to yet; have it placed by the "
-                           "pushrod, or place one with Linkage > Rocker first.");
+            out.error = tr("There is no rocker to run the pushrod to yet; place one with "
+                           "Linkage > Rocker first.");
             return out;
         }
         out.inboard = *rockerPickup;
     } else {
-        // Off the ball joint, the pushrod is square through its own outer end;
-        // on the line, that end and the ball joint are in one swing plane.
-        placeInboard(design, design.customOutboard ? out.outboard : ballJoint, armAxis, side, chassis,
-                     &out);
+        placeInboard(design, squareThrough(design, ballJoint), armAxis, side, chassis, &out);
     }
 
-    if (!design.customOutboard && !placeOutboardOnLine(design, side, &out)) return out;
+    if (design.customOutboard)
+        out.outboard = outboardAtShift(design, ballJoint);
+    else if (!placeOutboardOnLine(design, side, &out))
+        return out;
     if (design.layout == PushrodLayout::InlineDamper && !placeDamperEye(design, &out)) return out;
     out.ok = true;
     return out;
@@ -439,8 +451,7 @@ std::vector<QStringList> pushrodGroups(const std::vector<PushrodDesign>& designs
 
 PushrodPlan planPushrods(const std::vector<PushrodDesign>& designs, const LinkageTemplate& templ,
                          const MirrorSpec& mirror, const HardpointTable& current,
-                         const HardpointTable& baseline, const MeshQuery* chassis,
-                         const std::vector<RockerDesign>& rockers)
+                         const HardpointTable& baseline, const MeshQuery* chassis)
 {
     PushrodPlan plan;
     plan.points.table = current;
@@ -450,7 +461,7 @@ PushrodPlan planPushrods(const std::vector<PushrodDesign>& designs, const Linkag
     QStringList fromTemplate;
     for (const PushrodDesign& design : designs) {
         CornerWork work;
-        planCorner(design, templ, mirror, current, chassis, rockers, &work);
+        planCorner(design, templ, mirror, current, chassis, &work);
         placed.points.insert(placed.points.end(), work.points.points.begin(), work.points.points.end());
         for (auto it = work.config.constBegin(); it != work.config.constEnd(); ++it)
             plan.config.insert(it.key(), it.value());
@@ -458,7 +469,6 @@ PushrodPlan planPushrods(const std::vector<PushrodDesign>& designs, const Linkag
         appendUnique(plan.unassigned, work.unassigned);
         appendUnique(plan.optionalParts, work.optionalParts);
         appendUnique(fromTemplate, work.fromTemplate);
-        if (work.rocker) plan.rockers.push_back(*work.rocker);
         if (!work.angles.isEmpty()) plan.angles << work.angles;
         plan.points.warnings << work.warnings;
     }
@@ -551,9 +561,12 @@ std::vector<PushrodDesign> pushrodDesignsFromJson(const QJsonArray& array)
                                        inboardShift[2].toDouble());
         else // before it had three coordinates, only the one along the car
             design.inboardShift.x = object.value(QStringLiteral("inboardShiftX")).toDouble();
-        // A design from before the pushrod placed the rocker ran to it.
-        design.rocker = rockerPlacementFromString(object.value(QStringLiteral("rocker")).toString(),
-                                                  RockerPlacement::Stays);
+        // A design from before the pushrod placed the rocker ran to it. One release
+        // could also turn the rocker's axis; what is left of that is the sliding.
+        const QString rocker = object.value(QStringLiteral("rocker")).toString();
+        design.rocker = rocker == QLatin1String("followsSquare")
+                            ? RockerPlacement::Follows
+                            : rockerPlacementFromString(rocker, RockerPlacement::Stays);
         design.inboardY = object.value(QStringLiteral("inboardY")).toDouble(defaults.inboardY);
         design.outboardOffset =
             object.value(QStringLiteral("outboardOffset")).toDouble(defaults.outboardOffset);

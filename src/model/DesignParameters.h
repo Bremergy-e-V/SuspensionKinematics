@@ -49,10 +49,12 @@ struct AxleDesign {
     double rollCentreHeight = 30.0;
     double frontViewSwingArm = 8000.0;
 
-    /// The side-view instant centre: anti-dive on the front, anti-lift on the
-    /// rear, both under braking, in percent.
+    /// The side-view instant centre, which the axle pitches about: anti-dive on
+    /// the front, anti-lift on the rear, both under braking, in percent, say how
+    /// steeply the line to it climbs from the contact patch; its height says how
+    /// far along that line it is. The swing arm's length follows from the two.
     double antiPercent = 15.0;
-    double sideViewSwingArm = 1500.0;
+    double pitchCentreHeight = 80.0; ///< above the ground, mm
 
     /// Where the two ball joints go inside the wheel: this far above and below
     /// the wheel centre, on the steering axis.
@@ -60,7 +62,8 @@ struct AxleDesign {
     double lowerJointDrop = 90.0;
 
     /// The chassis pivot lines, as distances from the car's centreline. Where the
-    /// pivots go without a chassis to put them on.
+    /// pivots go without a chassis to put them on, and where one goes whose leg
+    /// misses it.
     double upperPivotY = 200.0;
     double lowerPivotY = 200.0;
 
@@ -97,15 +100,6 @@ struct DesignParameters {
     double loadedRadius = 228.6;   ///< the wheel centre's height above the ground
     double rimRadius = 127.0;      ///< a ball joint further from the wheel axis is outside the rim
 
-    /// Whether the side view is set by the car's pitch centre instead of by each
-    /// axle's anti-dive or anti-lift. The two say the same thing: the pitch
-    /// centre is where the lines from the front and rear contact patches through
-    /// their side-view instant centres cross, and an anti is one line's slope.
-    /// How long each swing arm is along its line is a target of its own.
-    bool usePitchCentre = false;
-    double pitchCentreBehind = 1026.0; ///< rearward of the front wheel centre, mm
-    double pitchCentreHeight = 55.0;   ///< above the ground, mm
-
     /// Put the inboard pivots against the imported geometry, a clearance off
     /// its surface, rather than on the pivot lines. Only worth it when that
     /// geometry is the chassis on its own.
@@ -134,20 +128,20 @@ struct DesignParameters {
 /// The share of the braking the axle at @p position does, 0 to 1.
 double brakeShare(const DesignParameters& parameters, AxlePosition position);
 
-/// Where the antis of @p parameters put the car's pitch centre, as the two
-/// numbers it is given by. Nothing when the two axles' lines never cross, or an
-/// axle does no braking and so has no line.
+/// How steeply the line from the contact patch to the side-view instant centre
+/// climbs toward the other axle, from the anti of the axle at @p position: a
+/// slope, over the whole wheelbase and the axle's own share of the braking.
+/// Nothing on an axle that does none.
+std::optional<double> climbFromAnti(const DesignParameters& parameters, AxlePosition position);
+
+/// The car's pitch centre: where the front and rear lines cross. The antis alone
+/// decide it -- how high each axle's own centre is on its line does not move it.
+/// Nothing when the lines never cross or an axle has none.
 struct DesignPitchCentre {
     double behind = 0.0; ///< rearward of the front wheel centre, mm
     double height = 0.0;
 };
 std::optional<DesignPitchCentre> pitchCentreFromAntis(const DesignParameters& parameters);
-
-/// The anti-dive or anti-lift, in percent, that the pitch centre of
-/// @p parameters gives the axle at @p position. Nothing when it has none: no
-/// braking there, a centre of gravity on the ground, or the pitch centre
-/// straight above the axle.
-std::optional<double> antiFromPitchCentre(const DesignParameters& parameters, AxlePosition position);
 
 /// The manifest's form, next to the mirror rule and the wheels. Round-trip
 /// safe, and a key that is missing reads back as its default -- so a manifest

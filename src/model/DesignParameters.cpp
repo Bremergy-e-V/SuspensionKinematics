@@ -39,7 +39,7 @@ constexpr AxleField kAxleFields[] = {
     { "rollCentreHeight", &AxleDesign::rollCentreHeight },
     { "frontViewSwingArm", &AxleDesign::frontViewSwingArm },
     { "antiPercent", &AxleDesign::antiPercent },
-    { "sideViewSwingArm", &AxleDesign::sideViewSwingArm },
+    { "pitchCentreHeight", &AxleDesign::pitchCentreHeight },
     { "upperJointHeight", &AxleDesign::upperJointHeight },
     { "lowerJointDrop", &AxleDesign::lowerJointDrop },
     { "upperPivotY", &AxleDesign::upperPivotY },
@@ -78,8 +78,6 @@ constexpr CarField kCarFields[] = {
     { "loadedRadius", &DesignParameters::loadedRadius },
     { "rimRadius", &DesignParameters::rimRadius },
     { "chassisClearance", &DesignParameters::chassisClearance },
-    { "pitchCentreBehind", &DesignParameters::pitchCentreBehind },
-    { "pitchCentreHeight", &DesignParameters::pitchCentreHeight },
 };
 
 QJsonObject axleToJson(const AxleDesign& axle)
@@ -106,6 +104,18 @@ AxleDesign axleFromJson(const QJsonObject& object, const AxleDesign& defaults)
     return axle;
 }
 
+/// Targets from before the side view was given by a height gave its swing arm a
+/// length. The height that length reached is the same centre, so generating
+/// again moves nothing. A level arm reached none, and keeps the default.
+void readSwingArmAsHeight(const QJsonObject& axle, AxlePosition position, DesignParameters* parameters)
+{
+    const QJsonValue arm = axle.value(QStringLiteral("sideViewSwingArm"));
+    if (!arm.isDouble() || axle.contains(QStringLiteral("pitchCentreHeight"))) return;
+    const std::optional<double> climb = climbFromAnti(*parameters, position);
+    if (!climb || *climb == 0.0) return;
+    parameters->axle(position).pitchCentreHeight = arm.toDouble() * std::sin(std::atan(*climb));
+}
+
 } // namespace
 
 AxleDesign DesignParameters::frontDefaults()
@@ -129,6 +139,7 @@ AxleDesign DesignParameters::rearDefaults()
     rear.mechanicalTrail = 0.0;
     rear.frontViewSwingArm = 2500.0;
     rear.antiPercent = 25.0;
+    rear.pitchCentreHeight = 162.0;
     rear.upperForwardAngle = 40.0;
     rear.upperRearwardAngle = 30.0;
     rear.lowerForwardAngle = 30.0;
@@ -144,29 +155,21 @@ double brakeShare(const DesignParameters& parameters, AxlePosition position)
     return position == AxlePosition::Front ? front : 1.0 - front;
 }
 
-std::optional<DesignPitchCentre> pitchCentreFromAntis(const DesignParameters& p)
-{
-    // Each line's slope is anti * h / (wheelbase * share), up toward the other
-    // axle; they cross where both have climbed to one height.
-    const auto climb = [&p](AxlePosition position) -> std::optional<double> {
-        const double share = brakeShare(p, position);
-        if (!(share > 1e-9 && p.wheelbase > 0.0)) return std::nullopt;
-        return p.axle(position).antiPercent / 100.0 * p.cogHeight / (p.wheelbase * share);
-    };
-    const std::optional<double> front = climb(AxlePosition::Front);
-    const std::optional<double> rear = climb(AxlePosition::Rear);
-    if (!front || !rear || std::abs(*front + *rear) < 1e-9) return std::nullopt;
-    const double behind = p.wheelbase * *rear / (*front + *rear);
-    return DesignPitchCentre{ behind, *front * behind };
-}
-
-std::optional<double> antiFromPitchCentre(const DesignParameters& p, AxlePosition position)
+std::optional<double> climbFromAnti(const DesignParameters& p, AxlePosition position)
 {
     const double share = brakeShare(p, position);
-    const double run =
-        position == AxlePosition::Front ? p.pitchCentreBehind : p.wheelbase - p.pitchCentreBehind;
-    if (!(share > 1e-9 && p.cogHeight > 0.0) || std::abs(run) < 1e-9) return std::nullopt;
-    return 100.0 * (p.pitchCentreHeight / run) * p.wheelbase * share / p.cogHeight;
+    if (!(share > 1e-9 && p.wheelbase > 0.0)) return std::nullopt;
+    return p.axle(position).antiPercent / 100.0 * p.cogHeight / (p.wheelbase * share);
+}
+
+std::optional<DesignPitchCentre> pitchCentreFromAntis(const DesignParameters& p)
+{
+    const std::optional<double> front = climbFromAnti(p, AxlePosition::Front);
+    const std::optional<double> rear = climbFromAnti(p, AxlePosition::Rear);
+    if (!front || !rear || std::abs(*front + *rear) < 1e-9) return std::nullopt;
+    // The two lines cross where both have climbed to one height.
+    const double behind = p.wheelbase * *rear / (*front + *rear);
+    return DesignPitchCentre{ behind, *front * behind };
 }
 
 QJsonObject designParametersToJson(const DesignParameters& parameters)
@@ -175,7 +178,6 @@ QJsonObject designParametersToJson(const DesignParameters& parameters)
     for (const CarField& field : kCarFields)
         object.insert(QLatin1String(field.key), parameters.*field.member);
     object.insert(QStringLiteral("useChassis"), parameters.useChassis);
-    object.insert(QStringLiteral("usePitchCentre"), parameters.usePitchCentre);
     object.insert(QStringLiteral("side"), parameters.side == DesignSide::Left
                                               ? QStringLiteral("left")
                                               : QStringLiteral("right"));
@@ -192,8 +194,6 @@ DesignParameters designParametersFromJson(const QJsonObject& object)
             object.value(QLatin1String(field.key)).toDouble(parameters.*field.member);
     }
     parameters.useChassis = object.value(QStringLiteral("useChassis")).toBool(parameters.useChassis);
-    parameters.usePitchCentre =
-        object.value(QStringLiteral("usePitchCentre")).toBool(parameters.usePitchCentre);
     parameters.side = object.value(QStringLiteral("side")).toString() == QLatin1String("right")
                           ? DesignSide::Right
                           : DesignSide::Left;
@@ -201,6 +201,10 @@ DesignParameters designParametersFromJson(const QJsonObject& object)
                                     DesignParameters::frontDefaults());
     parameters.rear = axleFromJson(object.value(QStringLiteral("rear")).toObject(),
                                    DesignParameters::rearDefaults());
+    readSwingArmAsHeight(object.value(QStringLiteral("front")).toObject(), AxlePosition::Front,
+                         &parameters);
+    readSwingArmAsHeight(object.value(QStringLiteral("rear")).toObject(), AxlePosition::Rear,
+                         &parameters);
     return parameters;
 }
 

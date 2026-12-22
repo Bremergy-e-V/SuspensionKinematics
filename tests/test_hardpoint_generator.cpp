@@ -92,8 +92,10 @@ private slots:
     void steeringAxisReproducesItsAngles();
     void theRollCentreComesOutWhereItWasAsked();
     void antiDiveIsMeasuredOverTheWholeWheelbase();
-    void thePitchCentreComesOutWhereItWasAsked();
-    void theAntisAndThePitchCentreSayTheSame();
+    void theSolverReadsBackTheAntiAndThePitchCentreHeight();
+    void bothCentresMeetAtTheHeightOfTheCarsPitchCentre();
+    void aPitchCentreHeightNoLineReachesIsSaid();
+    void aSwingArmFromAnOlderManifestBecomesItsHeight();
     void eachWishbonePlaneHoldsItsJointAndBothCentres();
     void theLegsKeepTheirPlanformAndEndOnTheirLine();
     void theTieRodIsBuiltTowardTheInstantCentre();
@@ -102,6 +104,7 @@ private slots:
     void aTargetThatDescribesNoSuspensionIsRefused();
     void theChassisPutsThePivotsAClearanceOffIt();
     void aChassisThatIsNotThereIsSaidRatherThanGuessed();
+    void aLegThroughAnOpeningIsNotPutOnTheFarWall();
 
     void theGeneratorAndTheSolverAreInverses();
     void theNamesComeFromTheTemplate();
@@ -252,12 +255,12 @@ void TestHardpointGenerator::antiDiveIsMeasuredOverTheWholeWheelbase()
     QVERIFY(near(slope(front), 0.15 * 300.0 / (1530.0 * 0.55)));
     QVERIFY(near(slope(rear), 0.25 * 300.0 / (1530.0 * 0.45)));
 
-    // Walked out from the patch -- toward the rear for the front axle, toward
-    // the front for the rear -- by the swing arm's length.
+    // Out from the patch -- toward the rear for the front axle, toward the front
+    // for the rear -- until it is as high as asked.
     QVERIFY(front.pitchCentre.x < front.at(DesignRole::ContactPatch).x);
     QVERIFY(rear.pitchCentre.x > rear.at(DesignRole::ContactPatch).x);
-    const Vec3 arm = front.pitchCentre - front.at(DesignRole::ContactPatch);
-    QVERIFY(near(std::hypot(arm.x, arm.z), 1500.0));
+    QVERIFY(near(front.pitchCentre.z, p.front.pitchCentreHeight));
+    QVERIFY(near(rear.pitchCentre.z, p.rear.pitchCentreHeight));
 
     // An axle that does no braking has no anti-anything to speak of.
     DesignParameters allFront = p;
@@ -268,65 +271,102 @@ void TestHardpointGenerator::antiDiveIsMeasuredOverTheWholeWheelbase()
     QVERIFY(!unbraked.warnings.isEmpty());
 }
 
-void TestHardpointGenerator::thePitchCentreComesOutWhereItWasAsked()
+namespace {
+
+/// The corner @p p generates at @p axle, bound and at design, as the solver has it.
+CornerPose solvedPose(const DesignParameters& p, AxlePosition axle)
+{
+    const MechanismTemplate names = instantiateMechanism(
+        builtinLinkageTemplate().mechanism, p.axle(axle).corner, false, MirrorSpec{});
+    QString error;
+    const std::optional<CornerSolver> solver =
+        CornerSolver::bind(names, bindGeneratedCorner(generateCorner(p, axle), names), &error);
+    return solver ? solver->designPose() : CornerPose{};
+}
+
+} // namespace
+
+void TestHardpointGenerator::theSolverReadsBackTheAntiAndThePitchCentreHeight()
 {
     // Cambered and toed, so the patch is neither under the wheel centre nor
     // level with it along the car.
     DesignParameters p = car2025();
-    p.usePitchCentre = true;
-    p.pitchCentreBehind = 820.0;
-    p.pitchCentreHeight = 64.0;
     p.front.camber = -1.5;
     p.front.toe = 0.3;
+    p.front.antiPercent = 40.0;
+    p.front.pitchCentreHeight = 110.0;
     p.rear.camber = -2.0;
-
-    const LinkageTemplate templ = builtinLinkageTemplate();
-    const auto poseOf = [&](AxlePosition axle) {
-        const GeneratedCorner corner = generateCorner(p, axle);
-        const MechanismTemplate names =
-            instantiateMechanism(templ.mechanism, p.axle(axle).corner, false, MirrorSpec{});
-        QString error;
-        const std::optional<CornerSolver> solver =
-            CornerSolver::bind(names, bindGeneratedCorner(corner, names), &error);
-        return solver ? solver->designPose() : CornerPose{};
-    };
-    const PitchCentre read = pitchCentreOf(poseOf(AxlePosition::Front), poseOf(AxlePosition::Rear));
-    QVERIFY(read.valid);
-    const double frontWheelX = p.cogX + p.wheelbase * (1.0 - p.frontWeight / 100.0);
-    QVERIFY2(near(read.longitudinal, frontWheelX - 820.0, 1e-6),
-             qPrintable(QString::number(read.longitudinal, 'f', 6)));
-    QVERIFY2(near(read.height, 64.0, 1e-6), qPrintable(QString::number(read.height, 'f', 6)));
-
-    // The swing arm keeps its own length: the pitch centre only aims it.
-    const GeneratedCorner front = generateCorner(p, AxlePosition::Front);
-    const Vec3 arm = front.pitchCentre - front.at(DesignRole::ContactPatch);
-    QVERIFY(near(std::hypot(arm.x, arm.z), p.front.sideViewSwingArm));
-
-    // Right above an axle there is no arm that points at it.
-    p.pitchCentreBehind = 0.0;
-    QVERIFY(!generateCorner(p, AxlePosition::Front).ok);
+    p.rear.antiPercent = -10.0; // squats: its centre is behind the rear axle
+    p.rear.pitchCentreHeight = 60.0;
+    for (const AxlePosition axle : { AxlePosition::Front, AxlePosition::Rear }) {
+        const CornerPose pose = solvedPose(p, axle);
+        QVERIFY2(pose.valid && pose.sideViewCenterValid, qPrintable(pose.error));
+        const Vec3 arm = pose.sideViewCenter - pose.contactPatch;
+        QVERIFY2(near(arm.z, p.axle(axle).pitchCentreHeight, 1e-6), qPrintable(QString::number(arm.z)));
+        const double toward = axle == AxlePosition::Front ? -1.0 : 1.0;
+        const double share = axle == AxlePosition::Front ? 0.55 : 0.45;
+        const double anti = 100.0 * (arm.z / (toward * arm.x)) * 1530.0 * share / 300.0;
+        QVERIFY2(near(anti, p.axle(axle).antiPercent, 1e-6), qPrintable(QString::number(anti)));
+    }
 }
 
-void TestHardpointGenerator::theAntisAndThePitchCentreSayTheSame()
+void TestHardpointGenerator::bothCentresMeetAtTheHeightOfTheCarsPitchCentre()
 {
     DesignParameters p = car2025();
+    p.front.antiPercent = p.rear.antiPercent = 45.0;
     const std::optional<DesignPitchCentre> centre = pitchCentreFromAntis(p);
     QVERIFY(centre);
-    p.pitchCentreBehind = centre->behind;
-    p.pitchCentreHeight = centre->height;
-    QVERIFY(near(antiFromPitchCentre(p, AxlePosition::Front).value(), p.front.antiPercent));
-    QVERIFY(near(antiFromPitchCentre(p, AxlePosition::Rear).value(), p.rear.antiPercent));
-
     // Equal antis put it at that share of the centre of gravity's height.
-    p.front.antiPercent = p.rear.antiPercent = 45.0;
-    const std::optional<DesignPitchCentre> equal = pitchCentreFromAntis(p);
-    QVERIFY(near(equal->height, 0.45 * 300.0));
-    QVERIFY(near(equal->behind, 1530.0 * 0.55));
+    QVERIFY(near(centre->height, 0.45 * 300.0));
+    QVERIFY(near(centre->behind, 1530.0 * 0.55));
+
+    p.front.pitchCentreHeight = p.rear.pitchCentreHeight = centre->height;
+    const CornerPose front = solvedPose(p, AxlePosition::Front);
+    const CornerPose rear = solvedPose(p, AxlePosition::Rear);
+    QVERIFY(near(front.sideViewCenter.x, rear.sideViewCenter.x, 1e-6));
+    const PitchCentre read = pitchCentreOf(front, rear);
+    QVERIFY(read.valid);
+    QVERIFY(near(read.height, centre->height, 1e-6));
+    QVERIFY(near(read.longitudinal, front.sideViewCenter.x, 1e-6));
+
+    // Another height moves the axle's own centre along its line, not the car's.
+    p.front.pitchCentreHeight = 60.0;
+    const PitchCentre still = pitchCentreOf(solvedPose(p, AxlePosition::Front), rear);
+    QVERIFY(near(still.height, centre->height, 1e-6));
 
     p.front.antiPercent = p.rear.antiPercent = 0.0; // both lines on the ground
     QVERIFY(!pitchCentreFromAntis(p));
-    p.frontBrakeBias = 100.0;
-    QVERIFY(!antiFromPitchCentre(p, AxlePosition::Rear));
+}
+
+void TestHardpointGenerator::aPitchCentreHeightNoLineReachesIsSaid()
+{
+    DesignParameters level = car2025();
+    level.front.antiPercent = 0.0;
+    const GeneratedCorner corner = generateCorner(level, AxlePosition::Front);
+    QVERIFY2(corner.ok, qPrintable(corner.error));
+    QCOMPARE(corner.warnings.size(), 1);
+    QVERIFY(near(corner.pitchCentre.z, corner.at(DesignRole::ContactPatch).z));
+
+    DesignParameters onTheGround = car2025();
+    onTheGround.front.pitchCentreHeight = 0.0;
+    QVERIFY(!generateCorner(onTheGround, AxlePosition::Front).ok);
+}
+
+void TestHardpointGenerator::aSwingArmFromAnOlderManifestBecomesItsHeight()
+{
+    QJsonObject object = designParametersToJson(car2025());
+    for (const QString& key : { QStringLiteral("front"), QStringLiteral("rear") }) {
+        QJsonObject axle = object.value(key).toObject();
+        axle.remove(QStringLiteral("pitchCentreHeight"));
+        axle.insert(QStringLiteral("sideViewSwingArm"), 1000.0);
+        object.insert(key, axle);
+    }
+    const DesignParameters read = designParametersFromJson(object);
+    for (const AxlePosition axle : { AxlePosition::Front, AxlePosition::Rear }) {
+        const GeneratedCorner corner = generateCorner(read, axle);
+        const Vec3 arm = corner.pitchCentre - corner.at(DesignRole::ContactPatch);
+        QVERIFY(near(std::hypot(arm.x, arm.z), 1000.0, 1e-6));
+    }
 }
 
 void TestHardpointGenerator::eachWishbonePlaneHoldsItsJointAndBothCentres()
@@ -555,6 +595,25 @@ void TestHardpointGenerator::aChassisThatIsNotThereIsSaidRatherThanGuessed()
     QCOMPARE(d.warnings.size(), 2);
     QVERIFY(near(d.at(DesignRole::UpperFront).y, 200.0));
     QVERIFY(near(withUpright.distanceTo(d.at(DesignRole::LowerFront)), 20.0, 1e-4));
+}
+
+void TestHardpointGenerator::aLegThroughAnOpeningIsNotPutOnTheFarWall()
+{
+    // Only the far side of the car has a wall: each leg crosses the centreline
+    // before it meets anything, which is a miss, at the distance set per arm.
+    const MeshQuery farWall(box(Vec3(-1200.0, -180.0, 20.0), Vec3(200.0, -160.0, 600.0)));
+    DesignParameters p = car2025();
+    p.useChassis = true;
+    p.front.upperPivotY = 240.0;
+    p.front.lowerPivotY = 170.0;
+    const GeneratedCorner c = generateCorner(p, AxlePosition::Front, &farWall);
+    QVERIFY2(c.ok, qPrintable(c.error));
+    QCOMPARE(c.pivotsOnChassis, 0);
+    QCOMPARE(c.warnings.size(), 4);
+    QVERIFY(near(c.at(DesignRole::UpperFront).y, 240.0));
+    QVERIFY(near(c.at(DesignRole::UpperRear).y, 240.0));
+    QVERIFY(near(c.at(DesignRole::LowerFront).y, 170.0));
+    QVERIFY(near(c.at(DesignRole::LowerRear).y, 170.0));
 }
 
 void TestHardpointGenerator::theGeneratorAndTheSolverAreInverses()
@@ -787,9 +846,7 @@ void TestHardpointGenerator::theParametersRoundTripThroughTheManifest()
     p.rear.corner = QStringLiteral("H");
     p.rear.steered = true;
     p.front.tieRodInboardOffsetX = 12.5;
-    p.usePitchCentre = true;
-    p.pitchCentreBehind = 777.0;
-    p.pitchCentreHeight = -12.5;
+    p.rear.pitchCentreHeight = -12.5;
 
     QCOMPARE(designParametersFromJson(designParametersToJson(p)), p);
     // A key a later release adds, or an older manifest lacks, reads as its

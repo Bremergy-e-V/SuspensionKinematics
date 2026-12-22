@@ -29,14 +29,12 @@ QString layoutLabel(PushrodLayout layout)
     return QString();
 }
 
-constexpr RockerPlacement kPlacements[] = { RockerPlacement::FollowsSquare,
-                                            RockerPlacement::Follows, RockerPlacement::Stays };
+constexpr RockerPlacement kPlacements[] = { RockerPlacement::Follows, RockerPlacement::Stays };
 
 QString placementLabel(RockerPlacement placement)
 {
     switch (placement) {
-    case RockerPlacement::FollowsSquare: return PushrodDialog::tr("Placed by the pushrod, axis square to it");
-    case RockerPlacement::Follows: return PushrodDialog::tr("Placed by the pushrod, axis kept");
+    case RockerPlacement::Follows: return PushrodDialog::tr("x from the pushrod, y and z kept");
     case RockerPlacement::Stays: return PushrodDialog::tr("Stays where it is");
     }
     return QString();
@@ -75,15 +73,13 @@ PushrodDesign seedFor(const std::vector<PushrodDesign>& stored, const QString& c
 PushrodDialog::PushrodDialog(const std::vector<PushrodDesign>& stored, const LinkageTemplate& templ,
                              const MirrorSpec& mirror, const HardpointTable& current,
                              const HardpointTable& baseline, ChassisSource chassis,
-                             const std::vector<RockerDesign>& rockers,
                              QWidget* parent)
     : QDialog(parent),
       m_templ(templ),
       m_mirror(mirror),
       m_current(current),
       m_baseline(baseline),
-      m_chassis(std::move(chassis)),
-      m_rockers(rockers)
+      m_chassis(std::move(chassis))
 {
     setWindowTitle(tr("Pushrod and Damper"));
 
@@ -91,8 +87,8 @@ PushrodDialog::PushrodDialog(const std::vector<PushrodDesign>& stored, const Lin
         tr("How each corner's spring is worked, and where its ends go. The ideal inboard end is "
            "square to the wishbone's pivot axis, in the plane the wishbone swings through; the "
            "height says where in that plane it meets the chassis, and the offsets move it from "
-           "there. A rocker is moved to that end, unless it is to stay where it is. The "
-           "outboard end goes on the line from the ball joint to the inboard end, or at an "
+           "there. A rocker is only slid along the car until its pushrod is ideal; its y, z and "
+           "axis are set in Linkage > Rocker. The outboard end goes on the line from the ball joint to the inboard end, or at an "
            "offset of your own from the ball joint."),
         this);
     intro->setWordWrap(true);
@@ -181,10 +177,9 @@ QWidget* PushrodDialog::buildColumns(const std::vector<PushrodDesign>& stored)
         for (const RockerPlacement p : kPlacements) column.rocker->addItem(placementLabel(p));
         column.rocker->setCurrentIndex(placementIndex(seed.rocker));
         column.rocker->setToolTip(
-            tr("Placed by the pushrod, the rocker is moved as one part, damper included, so that "
-               "its pushrod arm ends where the pushrod does. Square, its axis is also turned so "
-               "that the pushrod lies in the rocker's plane. Its shape stays what Linkage > "
-               "Rocker says."));
+            tr("With its x from the pushrod, the rocker is slid along the car as one part, damper "
+               "included, until the pushrod is square to the wishbone's pivot axis. Its y, z, "
+               "axis and shape stay what Linkage > Rocker says."));
         column.height = spin(seed.inboardHeight, -2000.0, 3000.0,
                              tr("The height the chassis is looked for at. Along the car the ideal "
                                 "inboard end follows from the wishbone's pivot axis."));
@@ -256,15 +251,16 @@ void PushrodDialog::enableFields(const Column& column)
     const bool used = column.used->isChecked();
     const PushrodLayout layout = kLayouts[column.layout->currentIndex()];
     const bool hasRocker = layout == PushrodLayout::Rocker;
-    // A rocker that stays where it is says where the inboard end is.
-    const bool placesInboard =
-        !hasRocker || kPlacements[column.rocker->currentIndex()] != RockerPlacement::Stays;
+    const bool slidesRocker =
+        hasRocker && kPlacements[column.rocker->currentIndex()] == RockerPlacement::Follows;
     column.layout->setEnabled(used);
     column.arm->setEnabled(used);
     column.rocker->setEnabled(used && hasRocker);
+    // With a rocker, how high and how far out the inboard end is, is the rocker's.
     for (QDoubleSpinBox* inboard : { column.height, column.clearance, column.inboardY,
-                                     column.inboardShiftX, column.inboardShiftY, column.inboardShiftZ })
-        inboard->setEnabled(used && placesInboard);
+                                     column.inboardShiftY, column.inboardShiftZ })
+        inboard->setEnabled(used && !hasRocker);
+    column.inboardShiftX->setEnabled(used && (!hasRocker || slidesRocker));
     const bool custom = column.outboardMode->currentIndex() == 1;
     column.outboardMode->setEnabled(used);
     column.offset->setEnabled(used && !custom);
@@ -304,7 +300,7 @@ std::vector<PushrodDesign> PushrodDialog::designs() const
 void PushrodDialog::replan()
 {
     m_plan = planPushrods(designs(), m_templ, m_mirror, m_current, m_baseline,
-                          m_chassis ? m_chassis() : nullptr, m_rockers);
+                          m_chassis ? m_chassis() : nullptr);
     showPlan();
 }
 

@@ -495,15 +495,17 @@ a double wishbone. Do not put them back in.
   drawing each arm from its pivot to its ball joint and flattening that: it
   ignores a caster's worth of fore-aft offset, and on an inclined pivot axis it
   read a real car's front roll centre as 6.3 mm where its workbook said 10.
-- **The side view is set by the antis or by the pitch centre**
-  (`DesignParameters::usePitchCentre`), and they are one thing: an anti is the
-  slope of an axle's side-view line, and the pitch centre is where the two lines
-  cross (`pitchCentreFromAntis()`, `antiFromPitchCentre()`). The side-view swing
-  arm's length is neither -- it moves no pitch centre -- so it stays a target of
-  its own either way. Switching the dialog to the pitch centre starts it from the
-  antis, so nothing moves. The generated side-view centre lies in the *wheel
-  centre's* longitudinal plane, where the solver reads it; in the patch's, a
-  cambered wheel missed the pitch centre asked for.
+- **The side view is an anti and a height, per axle**: the anti-dive or anti-lift
+  is the slope of the line from the contact patch (`climbFromAnti()`),
+  `AxleDesign::pitchCentreHeight` is how high the side-view instant centre is on
+  it, and the swing arm's length follows and is only shown. It used to be typed;
+  a manifest's `sideViewSwingArm` is read as the height it reached
+  (`readSwingArmAsHeight()`). The *car's* pitch centre is where the two axles'
+  lines cross, which the antis alone decide (`pitchCentreFromAntis()`): the
+  dialog shows it, and with both heights set to its height the two centres meet
+  there. A level line (no anti, or no braking) reaches no height and says so. The
+  generated centre lies in the *wheel centre's* longitudinal plane, where the
+  solver reads it; in the patch's, a cambered wheel missed what was asked for.
 - **Generation is one-shot.** The dialog previews; nothing moves until Generate.
   The targets are saved even on Cancel -- they are the user's work -- but
   changing one never re-positions a point by itself.
@@ -527,7 +529,10 @@ a double wishbone. Do not put them back in.
 - `src/geom/MeshQuery.*` (a BVH, ray casting and unsigned distance) is what puts
   inboard pivots on the imported chassis. A ball joint already inside the
   geometry -- an upright in the model -- is detected and those pivots go on their
-  lines with a warning. A ray that misses says so; nothing is invented.
+  lines with a warning. A ray that misses says so; nothing is invented. One that
+  has crossed the centreline has missed: it went through an opening, and the far
+  wall is not where that pivot goes. The pivot distances stay editable with a
+  chassis, and their labels say that they are then for the legs that miss.
 
 ## The rocker as a part
 
@@ -542,11 +547,10 @@ the same rocker on either side. The pushrod itself -- its length and alpha -- is
 not set here: its outer end is on a wishbone and is placed by Linkage > Pushrod
 and Damper (see below), or by hand.
 
-**When the corner's pushrod places the rocker** (`RockerPlacement` other than
-`Stays`, see below) this dialog sets its shape only: the pushrod's inner end is
-held where the table has it, the pivot follows from the shape
-(`rockerReaching()`), and the pivot's fields -- the axis's too when it is square
-to the pushrod -- show what it comes to and cannot be typed in.
+**When the corner's pushrod says where along the car the rocker is**
+(`RockerPlacement::Follows`, see below) the pivot's x is worked out
+(`RockerHold::slideFor()`) and its field shows what it comes to. Everything else --
+y, z, the axis, the shape -- is always set here: the pushrod has no say in it.
 
 - **The axis turns the rocker as one body**: a rocker lying along the car with
   up straight up, turned by the yaw and then tilted (`frameOf()`). "Up", what
@@ -595,18 +599,17 @@ the spring is worked and lays its ends out:
   (a chassis end under the floor).
 - **`inboardShift` is measured from there** (x forward, y *inboard*, z up). x and
   z move the ray, so the end keeps its clearance off the chassis; y is added
-  after. With a custom outer end the plane goes through *that* end, so moving it
-  fore or aft takes the ideal inner end along.
-- **Rocker**: that end is the rocker's pushrod arm, and the rocker is moved to it
-  as one part, damper and drop link included (`moveRocker()`): `Follows` keeps
-  its axis, `FollowsSquare` also turns the axis so the pushrod lies in the
-  rocker's plane (`rockerSquareTo()`). Its shape is the project's rocker design,
-  or the hand-placed one read back, or the default; the rocker moved comes back
-  in `PushrodPlan::rockers` and is stored as a design, before the points go in.
-  Its points get the settings the template implies. `Stays` is what it was
-  before: the rocker is left alone and the pushrod runs to it -- and what a
-  manifest without the `rocker` key reads as, so an old design does not throw
-  its rocker to a height nobody chose.
+  after. With a rocker only x counts. With a custom outer end the plane goes
+  through *that* end, so moving it fore or aft takes the ideal inner end along.
+- **Rocker**: the inboard end is the rocker's pushrod arm. `Follows` slides the
+  rocker along the car as it is, damper and drop link included, until that end is
+  in the swing plane (`rockerHoldOf()`, `slideRocker()`); it never touches its y,
+  z or axis and never looks at the chassis. A first version put the rocker on the
+  chassis at a height and could turn its axis square to the pushrod
+  (`followsSquare`, which reads back as `Follows`): that left nothing to place the
+  rocker by, and threw a flat-lying one on its side. Do not bring it back.
+  `Stays` leaves the rocker alone, and is what a manifest without the `rocker`
+  key reads as. The points moved get the settings the template implies.
 - **In line**: the pushrod bolted to the damper's shaft. The pushrod's outer end
   goes on the line from the ball joint to the chassis end, the offset inboard of
   the ball joint in y, and the damper's eye a damper's length from the chassis

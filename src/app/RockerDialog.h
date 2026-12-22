@@ -37,9 +37,9 @@ public:
     /// One column per corner of @p templ. A corner with a design in
     /// @p designs starts from it, its pivot where the table has the pivot now;
     /// one without starts from the rocker the table already has there, read
-    /// back off its points, or from defaults. A corner whose pushrod places
-    /// its rocker (@p pushrods) keeps the pushrod's inner end where it is: the
-    /// pivot follows from the shape instead of being typed.
+    /// back off its points, or from defaults. A corner whose pushrod says where
+    /// along the car its rocker is (@p pushrods) has the pivot's x worked out;
+    /// everything else about the rocker is still set here.
     RockerDialog(const std::vector<RockerDesign>& designs,
                  const std::vector<PushrodDesign>& pushrods, const LinkageTemplate& templ,
                  const MirrorSpec& mirror, const HardpointTable& current,
@@ -68,9 +68,7 @@ private:
     struct Column {
         RockerDesign seed; ///< what the column opened with: its corner, its flags
         bool startsUsed = false; ///< the project has this rocker as a part already
-        /// Where the pushrod ends, when the pushrod decides where the rocker is.
-        std::optional<Vec3> pushrodEnd;
-        bool axisFromPushrod = false; ///< and which way its axis lies
+        std::optional<RockerHold> hold; ///< the pushrod's, on the pivot's x
         QCheckBox* used = nullptr;
         QCheckBox* antiRollArm = nullptr;
         std::vector<QDoubleSpinBox*> spins; ///< one per field, in order
@@ -82,12 +80,8 @@ private:
     /// column's rocker.
     QDoubleSpinBox* number(const Field& field, int column);
     void addHeading(QGridLayout* grid, int* row, const QString& text);
-    /// The pushrod's hold on @p column's rocker, out of @p pushrods.
-    void holdToPushrod(Column* column, const std::vector<PushrodDesign>& pushrods) const;
-    /// Whether field @p index of @p column is worked out rather than typed.
-    static bool isHeld(const Column& column, std::size_t index);
-    /// The held fields, showing what they come to.
-    void showHeldFields();
+    /// The pivot's x of every held column, showing what it comes to.
+    void showHeldPivots();
     /// The column's design as its fields have it now.
     RockerDesign designOf(const Column& column) const;
     void schedulePlan();

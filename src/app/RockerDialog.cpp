@@ -33,10 +33,35 @@ QString bulleted(const QStringList& lines)
     return QStringLiteral("<ul style=\"margin-left: -20px\">%1</ul>").arg(html);
 }
 
-/// The first fields of a column, in the order the constructor lists them: the
-/// pivot's three coordinates, then the axis's two angles.
-constexpr std::size_t kPivotFields = 3;
-constexpr std::size_t kAxisFields = 2;
+/// The field that is the pivot's x: the first the constructor lists.
+constexpr std::size_t kPivotX = 0;
+
+/// The hold the corner's pushrod has on its rocker, if it has one.
+std::optional<RockerHold> holdOn(const QString& corner, const std::vector<PushrodDesign>& pushrods,
+                                 const LinkageTemplate& templ, const MirrorSpec& mirror,
+                                 const HardpointTable& table)
+{
+    for (const PushrodDesign& pushrod : pushrods)
+        if (pushrod.corner == corner) return rockerHoldOf(pushrod, templ, mirror, table);
+    return std::nullopt;
+}
+
+/// Where a column starts: the design the project has, its pivot following the
+/// table; else the rocker the table has, read back; else the defaults.
+RockerDesign seedFor(const CornerSpec& corner, const std::vector<RockerDesign>& designs,
+                     const LinkageTemplate& templ, const MirrorSpec& mirror,
+                     const HardpointTable& table, bool* used)
+{
+    const auto stored = std::find_if(designs.begin(), designs.end(), [&corner](const RockerDesign& d) {
+        return d.corner == corner.token;
+    });
+    *used = stored != designs.end();
+    if (*used) return followTable(*stored, templ, mirror, table);
+
+    RockerDesign fallback;
+    fallback.corner = corner.token;
+    return measureRocker(corner.token, templ, mirror, table, fallback).value_or(fallback);
+}
 
 } // namespace
 
@@ -94,10 +119,9 @@ RockerDialog::RockerDialog(const std::vector<RockerDesign>& designs,
 
     for (const CornerSpec& corner : templ.corners) {
         Column column;
-        column.seed =
-            currentRocker(corner.token, designs, templ, mirror, current, &column.startsUsed);
+        column.seed = seedFor(corner, designs, templ, mirror, current, &column.startsUsed);
         column.seed.corner = corner.token;
-        holdToPushrod(&column, pushrods);
+        column.hold = holdOn(corner.token, pushrods, templ, mirror, current);
         m_columns.push_back(column);
     }
 
@@ -260,37 +284,11 @@ QWidget* RockerDialog::buildPreview()
     return host;
 }
 
-void RockerDialog::holdToPushrod(Column* column, const std::vector<PushrodDesign>& pushrods) const
-{
-    const auto pushrod =
-        std::find_if(pushrods.begin(), pushrods.end(),
-                     [column](const PushrodDesign& d) { return d.corner == column->seed.corner; });
-    if (pushrod == pushrods.end() || pushrod->layout != PushrodLayout::Rocker
-        || pushrod->rocker == RockerPlacement::Stays)
-        return;
-    const MechanismTemplate names =
-        instantiateMechanism(m_templ.mechanism, column->seed.corner, false, m_mirror, m_current);
-    const Hardpoint* end = m_current.find(names.pushrodInner);
-    if (!end) return;
-    column->pushrodEnd = Vec3(end->coord[0], end->coord[1], end->coord[2]);
-    column->axisFromPushrod = pushrod->rocker == RockerPlacement::FollowsSquare;
-}
-
-bool RockerDialog::isHeld(const Column& column, std::size_t index)
-{
-    if (!column.pushrodEnd) return false;
-    if (index < kPivotFields) return true;
-    return column.axisFromPushrod && index < kPivotFields + kAxisFields;
-}
-
-void RockerDialog::showHeldFields()
+void RockerDialog::showHeldPivots()
 {
     m_loading = true;
-    for (const Column& column : m_columns) {
-        RockerDesign design = designOf(column);
-        for (std::size_t f = 0; f < m_fields.size(); ++f)
-            if (isHeld(column, f)) column.spins[f]->setValue(m_fields[f].member(design));
-    }
+    for (const Column& column : m_columns)
+        if (column.hold) column.spins[kPivotX]->setValue(designOf(column).pivot.x);
     m_loading = false;
 }
 
@@ -298,9 +296,14 @@ RockerDesign RockerDialog::designOf(const Column& column) const
 {
     RockerDesign design = column.seed;
     for (std::size_t f = 0; f < m_fields.size(); ++f)
-        if (!isHeld(column, f)) m_fields[f].member(design) = column.spins[f]->value();
+        m_fields[f].member(design) = column.spins[f]->value();
     design.antiRollArmUsed = column.antiRollArm && column.antiRollArm->isChecked();
-    return column.pushrodEnd ? rockerReaching(design, *column.pushrodEnd).value_or(design) : design;
+    if (column.hold) {
+        design.pivot.x = column.seed.pivot.x; // the field's own is rounded
+        const RockerPoints laid = layOutRocker(design);
+        if (laid.ok) design.pivot.x += column.hold->slideFor(laid.pushrodInner);
+    }
+    return design;
 }
 
 std::vector<RockerDesign> RockerDialog::designs() const
@@ -330,7 +333,8 @@ void RockerDialog::syncEnabled()
         column.antiRollArm->setEnabled(used);
         for (std::size_t f = 0; f < column.spins.size(); ++f) {
             const bool antiRoll = f >= column.spins.size() - antiRollFields;
-            column.spins[f]->setEnabled(used && !isHeld(column, f)
+            const bool held = column.hold && f == kPivotX;
+            column.spins[f]->setEnabled(used && !held
                                         && (!antiRoll || column.antiRollArm->isChecked()));
         }
     }
@@ -345,7 +349,7 @@ void RockerDialog::schedulePlan()
 void RockerDialog::rebuildPlan()
 {
     m_timer->stop();
-    showHeldFields();
+    showHeldPivots();
     const std::vector<RockerDesign> ticked = designs();
     m_plan = ticked.empty() ? DesignPlan{}
                             : planRockers(ticked, m_templ, m_mirror, m_current, m_baseline);
@@ -408,9 +412,10 @@ void RockerDialog::showPlan()
 
     QStringList notes = m_plan.warnings;
     for (const Column& column : m_columns)
-        if (column.pushrodEnd && column.used->isChecked())
-            notes << tr("%1: the pushrod places this rocker. Its inner end stays where it is and the "
-                        "pivot follows; to move it, use Linkage > Pushrod and Damper.")
+        if (column.hold && column.used->isChecked())
+            notes << tr("%1: the pivot's x follows the pushrod, so that it stays square to its "
+                        "wishbone. To set x here, let the rocker stay where it is in Linkage > "
+                        "Pushrod and Damper.")
                          .arg(column.seed.corner);
     m_notes->setText(notes.isEmpty() ? QString() : tr("<b>Worth knowing</b>") + bulleted(notes));
 }

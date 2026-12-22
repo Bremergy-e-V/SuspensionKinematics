@@ -53,29 +53,40 @@ bool linePlane(const Vec3& origin, const Vec3& direction, const Vec3& onPlane, c
     return true;
 }
 
-/// How steeply an axle's side-view swing arm climbs toward the other axle, from
-/// its anti-dive or anti-lift and the share of the braking it does -- over the
-/// whole wheelbase. Level, with a warning, on an axle that does no braking.
-double climbFromAnti(const DesignParameters& p, AxlePosition axle, QStringList* warnings)
-{
-    const double anti = p.axle(axle).antiPercent;
-    if (anti == 0.0) return 0.0;
-    const double share = brakeShare(p, axle);
-    if (share > 1e-9) return (anti / 100.0) * p.cogHeight / (p.wheelbase * share);
-    *warnings << tr("This axle does none of the braking, so anti-%1 means nothing "
-                    "here; the side-view swing arm is level.")
-                     .arg(axle == AxlePosition::Front ? tr("dive") : tr("lift"));
-    return 0.0;
-}
+/// How far from the contact patch, toward the other axle, a level side-view line
+/// has its instant centre: it has none, and this is far enough to be level.
+constexpr double kFarSideView = 1e7;
 
-/// The same climb from the car's pitch centre: straight at it from the contact
-/// patch at @p patchX. Nothing when it is right above or below that patch.
-std::optional<double> climbToPitchCentre(const DesignParameters& p, double frontWheelX, double patchX,
-                                         double towardOtherAxle)
+/// Where the side-view instant centre is from the contact patch: @p toward the
+/// other axle and up, both in mm.
+struct SideViewReach {
+    double toward = 0.0;
+    double up = 0.0;
+};
+
+/// The point on the axle's anti-dive or anti-lift line that is as high as asked.
+/// A level line never gets there, whatever the height: its centre is far away,
+/// with a warning. Nothing when the point is the contact patch itself.
+std::optional<SideViewReach> sideViewReach(const DesignParameters& p, AxlePosition axle,
+                                           QStringList* warnings)
 {
-    const double run = towardOtherAxle * (frontWheelX - p.pitchCentreBehind - patchX);
-    if (std::abs(run) < 1.0) return std::nullopt;
-    return p.pitchCentreHeight / run;
+    const double height = p.axle(axle).pitchCentreHeight;
+    const std::optional<double> climb = climbFromAnti(p, axle);
+    const QString anti = axle == AxlePosition::Front ? tr("anti-dive") : tr("anti-lift");
+    if (!climb) {
+        *warnings << tr("This axle does none of the braking, so %1 means nothing here; its line "
+                        "is level and the pitch centre height is not used.")
+                         .arg(anti);
+        return SideViewReach{ kFarSideView, 0.0 };
+    }
+    if (std::abs(*climb) < 1e-9) {
+        *warnings << tr("With no %1 the side view's line is level and never reaches a height, so "
+                        "the pitch centre height is not used.")
+                         .arg(anti);
+        return SideViewReach{ kFarSideView, 0.0 };
+    }
+    if (std::abs(height / *climb) < 1.0) return std::nullopt;
+    return SideViewReach{ height / *climb, height };
 }
 
 } // namespace
@@ -150,8 +161,8 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
         return fail(tr("Camber and toe are a few degrees, and these are not."));
     if (!(std::abs(a.caster) < 60.0 && std::abs(a.kingpinInclination) < 60.0))
         return fail(tr("A steering axis leaning that far has nothing to steer with."));
-    if (!(a.frontViewSwingArm > 0.0 && a.sideViewSwingArm > 0.0))
-        return fail(tr("A swing arm has a length; give both of them one."));
+    if (!(a.frontViewSwingArm > 0.0))
+        return fail(tr("The front-view swing arm has to be longer than nothing."));
     if (!(a.upperJointHeight + a.lowerJointDrop > 1.0))
         return fail(tr("The upper ball joint has to be above the lower one."));
     for (const double angle : { a.upperForwardAngle, a.upperRearwardAngle, a.lowerForwardAngle,
@@ -164,8 +175,7 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
     // 1. The wheel centre: along the wheelbase from the weight distribution,
     //    the loaded radius up.
     const double w = p.frontWeight / 100.0;
-    const double frontWheelX = p.cogX + p.wheelbase * (1.0 - w);
-    Vec3 wc(front ? frontWheelX : p.cogX - p.wheelbase * w,
+    Vec3 wc(front ? p.cogX + p.wheelbase * (1.0 - w) : p.cogX - p.wheelbase * w,
             s * a.track / 2.0, p.loadedRadius);
 
     // 2. Which way the wheel points: static toe and camber in one direction,
@@ -233,21 +243,16 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
     out.rollCentre = Vec3(wc.x, cp.y - s * a.frontViewSwingArm,
                           a.rollCentreHeight * a.frontViewSwingArm / halfTrack);
 
-    // 7. The side-view instant centre, on the line that the anti-dive (or
-    //    anti-lift) or the car's pitch centre asks for, walked out from the
-    //    contact patch, toward the other axle, by the side-view swing arm. In the
-    //    wheel centre's own longitudinal plane, which is where the solver reads
-    //    it back.
+    // 7. The side-view instant centre: on the line that the anti-dive (or
+    //    anti-lift) draws from the contact patch toward the other axle, at the
+    //    height asked for. In the wheel centre's own longitudinal plane, which is
+    //    where the solver reads it back.
+    const std::optional<SideViewReach> reach = sideViewReach(p, axle, &out.warnings);
+    if (!reach)
+        return fail(tr("The pitch centre height puts the side-view instant centre on the contact "
+                       "patch; it has to be off the ground."));
     const double toward = front ? -1.0 : 1.0;
-    const std::optional<double> climb = p.usePitchCentre
-                                            ? climbToPitchCentre(p, frontWheelX, cp.x, toward)
-                                            : climbFromAnti(p, axle, &out.warnings);
-    if (!climb)
-        return fail(tr("The pitch centre is right above or below this axle's contact patch, so no "
-                       "swing arm points at it."));
-    const double theta = std::atan(*climb);
-    out.pitchCentre = Vec3(cp.x + toward * a.sideViewSwingArm * std::cos(theta), wc.y,
-                           cp.z + a.sideViewSwingArm * std::sin(theta));
+    out.pitchCentre = Vec3(cp.x + toward * reach->toward, wc.y, cp.z + reach->up);
 
     // 8. Each wishbone's plane holds its ball joint and both instant centres:
     //    that is what fixes how the arm moves the joint.
@@ -299,13 +304,16 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
                                      which);
             return onLine;
         }
-        const std::optional<RayHit> hit = chassis->castRay(outer, unit);
+        // No further than the centreline: past it, a leg that went through an
+        // opening would be put on the inside of the far wall.
+        const double toCentreline = s * outer.y / std::abs(unit.y);
+        const std::optional<RayHit> hit = chassis->castRay(outer, unit, toCentreline);
         if (!hit) {
             // Said rather than covered up: the Python tool invented y = 200
             // here, which is why its output could not be trusted unattended.
-            out.warnings << tr("The %1's leg never meets the imported geometry, so it was put at "
-                               "its distance from the centreline instead.")
-                                .arg(which);
+            out.warnings << tr("The %1's leg misses the imported chassis, so it was put %2 mm "
+                               "from the centreline, as set under Chassis pivots.")
+                                .arg(which, number(pivotY));
             return onLine;
         }
         // Back off along the leg toward the joint until the pivot is the

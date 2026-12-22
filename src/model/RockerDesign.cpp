@@ -34,13 +34,6 @@ Vec3 axisDirection(const RockerDesign& d)
     return Vec3(std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), std::sin(pitch));
 }
 
-/// @p d with its axis along @p axis, a unit vector.
-void setAxis(RockerDesign* d, const Vec3& axis)
-{
-    d->axisYaw = std::atan2(axis.y, axis.x) / kDegToRad;
-    d->axisPitch = std::asin(std::clamp(axis.z, -1.0, 1.0)) / kDegToRad;
-}
-
 /// The rocker's own frame: its axis, and the "up" its pushrod arm's angle is
 /// measured from.
 ///
@@ -212,44 +205,6 @@ RockerPoints layOutRocker(const RockerDesign& d)
     return out;
 }
 
-HardpointTable nameRockerPoints(const RockerPoints& points, const MechanismTemplate& names)
-{
-    return bindRocker(points, namesOf(names));
-}
-
-std::optional<RockerDesign> rockerReaching(RockerDesign design, const Vec3& pushrodEnd)
-{
-    // Only the pivot's side matters to the shape, and that is the pushrod's.
-    design.pivot = pushrodEnd;
-    const RockerPoints shape = layOutRocker(design);
-    if (!shape.ok) return std::nullopt;
-    design.pivot = pushrodEnd - (shape.pushrodInner - shape.pivot);
-    if (distance(layOutRocker(design).pushrodInner, pushrodEnd) > 1e-6) return std::nullopt;
-    return design;
-}
-
-RockerDesign rockerSquareTo(RockerDesign design, const Vec3& pushrod, const Vec3& armAxis)
-{
-    const Vec3 square = onPlane(armAxis, pushrod.normalized()).normalized();
-    if (square.lengthSquared() == 0.0) return design;
-    setAxis(&design, dot(square, axisDirection(design)) < 0.0 ? square * -1.0 : square);
-    return design;
-}
-
-RockerDesign currentRocker(const QString& corner, const std::vector<RockerDesign>& designs,
-                           const LinkageTemplate& templ, const MirrorSpec& mirror,
-                           const HardpointTable& table, bool* designed)
-{
-    const auto stored = std::find_if(designs.begin(), designs.end(),
-                                     [&corner](const RockerDesign& d) { return d.corner == corner; });
-    if (designed) *designed = stored != designs.end();
-    if (stored != designs.end()) return followTable(*stored, templ, mirror, table);
-
-    RockerDesign fallback;
-    fallback.corner = corner;
-    return measureRocker(corner, templ, mirror, table, fallback).value_or(fallback);
-}
-
 DesignPlan planRockers(const std::vector<RockerDesign>& designs, const LinkageTemplate& templ,
                        const MirrorSpec& mirror, const HardpointTable& current,
                        const HardpointTable& baseline)
@@ -294,6 +249,11 @@ DesignPlan planRockers(const std::vector<RockerDesign>& designs, const LinkageTe
     return plan;
 }
 
+QStringList rockerPointNames(const MechanismTemplate& names, const HardpointTable& table)
+{
+    return groupOf(namesOf(names), table);
+}
+
 std::vector<QStringList> rockerGroups(const std::vector<RockerDesign>& designs,
                                       const LinkageTemplate& templ, const MirrorSpec& mirror,
                                       const HardpointTable& table)
@@ -304,7 +264,7 @@ std::vector<QStringList> rockerGroups(const std::vector<RockerDesign>& designs,
         for (const bool mirrored : { false, true }) {
             const MechanismTemplate names =
                 instantiateMechanism(templ.mechanism, design.corner, mirrored, mirror, table);
-            const QStringList group = groupOf(namesOf(names), table);
+            const QStringList group = rockerPointNames(names, table);
             if (group.size() > 1) groups.push_back(group);
         }
     }
@@ -331,7 +291,8 @@ std::optional<RockerDesign> measureRocker(const QString& corner, const LinkageTe
     RockerDesign d = fallback;
     d.corner = corner;
     d.pivot = *pivot;
-    setAxis(&d, axis);
+    d.axisYaw = std::atan2(axis.y, axis.x) / kDegToRad;
+    d.axisPitch = std::asin(std::clamp(axis.z, -1.0, 1.0)) / kDegToRad;
     const RockerFrame frame = frameOf(d);
 
     const Vec3 toPushrod = onPlane(*pushrodEnd - *pivot, axis);

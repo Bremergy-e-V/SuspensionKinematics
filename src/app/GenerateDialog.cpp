@@ -18,6 +18,8 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <cmath>
+
 namespace suspkin {
 namespace {
 
@@ -27,10 +29,6 @@ constexpr int kPlanDelayMs = 120;
 
 constexpr int kFront = 0;
 constexpr int kRear = 1;
-
-/// What sets the side view, in the order the dialog lists them.
-constexpr int kSideViewByAnti = 0;
-constexpr int kSideViewByPitchCentre = 1;
 
 /// What a number in the axle columns is measured in. Short, because it is
 /// written once per row of the table below.
@@ -122,65 +120,6 @@ void GenerateDialog::addHeading(QGridLayout* grid, int* row, const QString& text
     auto* heading = new QLabel(QStringLiteral("<b>%1</b>").arg(text.toHtmlEscaped()), this);
     heading->setContentsMargins(0, *row == 0 ? 0 : 10, 0, 2);
     grid->addWidget(heading, (*row)++, 0, 1, 3);
-}
-
-void GenerateDialog::addPitchCentre(QGridLayout* grid, int* row)
-{
-    const auto addRow = [&](const QString& text, QWidget* field, const QString& tip) {
-        auto* label = new QLabel(text, this);
-        label->setToolTip(tip);
-        field->setToolTip(tip);
-        grid->addWidget(label, *row, 0);
-        grid->addWidget(field, (*row)++, 1, 1, 2);
-    };
-    m_sideView = new QComboBox(this);
-    m_sideView->addItem(tr("Anti-dive / anti-lift"));
-    m_sideView->addItem(tr("Pitch centre"));
-    addRow(tr("Side view set by"), m_sideView,
-           tr("The pitch centre is where the lines from the front and rear contact patches through "
-              "their side-view instant centres cross. Anti-dive and anti-lift are those lines' "
-              "slopes, so either pair of numbers sets the other."));
-    m_pitchBehind = number(-20000, 20000, 1, tr(" mm"), QString());
-    addRow(tr("Pitch centre, behind the front axle"), m_pitchBehind,
-           tr("Distance along the car (X) from the front wheel centres back to the pitch centre."));
-    m_pitchHeight = number(-3000, 3000, 1, tr(" mm"), QString());
-    addRow(tr("Pitch centre, height"), m_pitchHeight,
-           tr("Height of the pitch centre above the ground (Z)."));
-    m_carNumbers.push_back(CarNumber{ &DesignParameters::pitchCentreBehind, m_pitchBehind });
-    m_carNumbers.push_back(CarNumber{ &DesignParameters::pitchCentreHeight, m_pitchHeight });
-    connect(m_sideView, &QComboBox::currentIndexChanged, this, [this](int index) {
-        syncSideView();
-        if (m_loading) return;
-        if (index == kSideViewByPitchCentre) startPitchCentreFromAntis();
-        schedulePlan();
-    });
-}
-
-void GenerateDialog::syncSideView()
-{
-    const bool byPitchCentre = m_sideView->currentIndex() == kSideViewByPitchCentre;
-    m_pitchBehind->setEnabled(byPitchCentre);
-    m_pitchHeight->setEnabled(byPitchCentre);
-    for (QDoubleSpinBox* anti : m_anti) anti->setEnabled(!byPitchCentre);
-}
-
-void GenerateDialog::startPitchCentreFromAntis()
-{
-    const std::optional<DesignPitchCentre> now = pitchCentreFromAntis(parameters());
-    if (!now) return; // the lines never cross: what the fields hold stands
-    m_pitchBehind->setValue(now->behind);
-    m_pitchHeight->setValue(now->height);
-}
-
-void GenerateDialog::showAntisOfPitchCentre()
-{
-    if (m_sideView->currentIndex() != kSideViewByPitchCentre) return;
-    const DesignParameters targets = parameters();
-    m_loading = true;
-    for (int column = 0; column < 2; ++column)
-        if (const std::optional<double> anti = antiFromPitchCentre(targets, positionOf(column)))
-            m_anti[column]->setValue(*anti);
-    m_loading = false;
 }
 
 QWidget* GenerateDialog::buildTargets()
@@ -333,6 +272,19 @@ QWidget* GenerateDialog::buildTargets()
         return QString();
     };
     const AxleSpec axle[] = {
+        // First, so that they come under the "Chassis pivots" heading above.
+        { nullptr, "Upper pivots, distance from centreline", &AxleDesign::upperPivotY, 0, 3000, 1,
+          Mm,
+          "Lateral distance (Y) from the car's centreline to the front and rear chassis pivots "
+          "of the upper wishbone. Each leg runs inboard from the ball joint until it reaches "
+          "this distance. While the pivots are placed on the imported chassis surface, only a "
+          "leg that misses the chassis ends here." },
+        { nullptr, "Lower pivots, distance from centreline", &AxleDesign::lowerPivotY, 0, 3000, 1,
+          Mm,
+          "Lateral distance (Y) from the car's centreline to the front and rear chassis pivots "
+          "of the lower wishbone. Each leg runs inboard from the ball joint until it reaches "
+          "this distance. While the pivots are placed on the imported chassis surface, only a "
+          "leg that misses the chassis ends here." },
         { "Wheel", "Track", &AxleDesign::track, 100, 5000, 1, Mm,
           "Distance across the car (Y) between the centres of the left and right contact "
           "patches." },
@@ -368,13 +320,13 @@ QWidget* GenerateDialog::buildTargets()
           "camber change in bump." },
         { nullptr, "Anti-dive / anti-lift", &AxleDesign::antiPercent, -200, 300, 1, Pct,
           "Percentage of the braking load transfer taken by the suspension geometry instead of "
-          "the springs. Front: anti-dive, rear: anti-lift. 0 % = none, 100 % = full. Worked out "
-          "from the pitch centre while that sets the side view." },
-        { nullptr, "Side-view swing arm", &AxleDesign::sideViewSwingArm, 1, 1e7, 0, Mm,
-          "In side view: the distance from the contact patch to the side-view instant centre, "
-          "measured toward the other axle (rearward for the front axle, forward for the rear). "
-          "Its angle comes from the anti-dive / anti-lift or the pitch centre above, neither of "
-          "which it moves: its length sets how fast they change with travel, and the caster." },
+          "the springs. Front: anti-dive, rear: anti-lift. 0 % = none, 100 % = full." },
+        { nullptr, "Pitch centre height", &AxleDesign::pitchCentreHeight, -3000, 10000, 1, Mm,
+          "Height above the ground (Z) of this axle's side-view instant centre, which it pitches "
+          "about. The anti-dive / anti-lift above sets the line from the contact patch, this sets "
+          "where on that line the centre is, and the side-view swing arm's length follows. Give "
+          "both axles the height of the car's own pitch centre, shown on the right, and their "
+          "centres meet there." },
         { "Wishbones", "Upper ball joint, height above wheel centre", &AxleDesign::upperJointHeight,
           -500, 500, 1, Mm,
           "Vertical distance (Z) from the wheel centre up to the upper ball joint. The joint is "
@@ -385,18 +337,6 @@ QWidget* GenerateDialog::buildTargets()
           "Vertical distance (Z) from the wheel centre down to the lower ball joint, placed on "
           "the steering axis. Positive is below the wheel centre. The outer tie rod end is put "
           "at this same distance from the wheel centre, in side view." },
-        { nullptr, "Upper chassis pivots, distance from centreline", &AxleDesign::upperPivotY, 0,
-          3000, 1, Mm,
-          "Lateral distance (Y) from the car's centreline to the front and rear chassis pivots "
-          "of the upper wishbone. Each leg runs inboard from the ball joint until it reaches "
-          "this distance. Not used while the pivots are placed on the imported chassis surface, "
-          "except for a leg that misses it." },
-        { nullptr, "Lower chassis pivots, distance from centreline", &AxleDesign::lowerPivotY, 0,
-          3000, 1, Mm,
-          "Lateral distance (Y) from the car's centreline to the front and rear chassis pivots "
-          "of the lower wishbone. Each leg runs inboard from the ball joint until it reaches "
-          "this distance. Not used while the pivots are placed on the imported chassis surface, "
-          "except for a leg that misses it." },
         { nullptr, "Upper wishbone front leg, angle in top view", &AxleDesign::upperForwardAngle,
           -79, 79, 1, Deg,
           "In top view: the angle between the front leg (ball joint to front chassis pivot) and "
@@ -467,20 +407,21 @@ QWidget* GenerateDialog::buildTargets()
                 ++row;
             }
         }
-        const bool isAnti = spec.member == &AxleDesign::antiPercent;
-        if (isAnti) addPitchCentre(grid, &row);
         AxleNumber field{ spec.member, { nullptr, nullptr } };
         for (int column = 0; column < 2; ++column) {
             field.spin[column] = number(spec.minimum, spec.maximum, spec.decimals,
                                         suffixOf(spec.unit), tr(spec.tip));
             grid->addWidget(field.spin[column], row, 1 + column);
-            if (isAnti) m_anti[column] = field.spin[column];
         }
         auto* label = new QLabel(tr(spec.label), host);
         label->setToolTip(tr(spec.tip));
         grid->addWidget(label, row++, 0);
+        if (spec.member == &AxleDesign::upperPivotY) m_upperPivotLabel = label;
+        if (spec.member == &AxleDesign::lowerPivotY) m_lowerPivotLabel = label;
         m_axleNumbers.push_back(field);
     }
+    connect(m_useChassis, &QCheckBox::toggled, this, &GenerateDialog::labelPivotDistances);
+    labelPivotDistances();
 
     const QString advisedTip =
         tr("For low bump steer the inner tie rod end should lie in the plane of the wishbones' "
@@ -554,8 +495,6 @@ void GenerateDialog::load(const DesignParameters& parameters)
     for (const CarNumber& field : m_carNumbers) field.spin->setValue(parameters.*field.member);
     m_useChassis->setChecked(m_chassisAvailable && parameters.useChassis);
     m_side->setCurrentIndex(m_side->findData(int(parameters.side)));
-    m_sideView->setCurrentIndex(parameters.usePitchCentre ? kSideViewByPitchCentre : kSideViewByAnti);
-    syncSideView();
 
     for (int column = 0; column < 2; ++column) {
         const AxleDesign& axle = parameters.axle(positionOf(column));
@@ -577,7 +516,6 @@ DesignParameters GenerateDialog::parameters() const
     // the stored answer stays until there is geometry to ask the question of.
     if (m_chassisAvailable) parameters.useChassis = m_useChassis->isChecked();
     parameters.side = static_cast<DesignSide>(m_side->currentData().toInt());
-    parameters.usePitchCentre = m_sideView->currentIndex() == kSideViewByPitchCentre;
 
     for (int column = 0; column < 2; ++column) {
         AxleDesign& axle = parameters.axle(positionOf(column));
@@ -599,12 +537,39 @@ void GenerateDialog::schedulePlan()
 void GenerateDialog::rebuildPlan()
 {
     m_timer->stop();
-    showAntisOfPitchCentre();
     const DesignParameters targets = parameters();
     const MeshQuery* chassis =
         (targets.useChassis && m_chassisAvailable && m_chassis) ? m_chassis() : nullptr;
     m_plan = planDesign(targets, m_templ, m_mirror, m_current, m_baseline, chassis);
     showPlan();
+}
+
+void GenerateDialog::labelPivotDistances()
+{
+    const bool onChassis = m_useChassis->isEnabled() && m_useChassis->isChecked();
+    m_upperPivotLabel->setText(onChassis ? tr("Where no chassis is hit, upper pivots from centreline")
+                                         : tr("Upper pivots, distance from centreline"));
+    m_lowerPivotLabel->setText(onChassis ? tr("Where no chassis is hit, lower pivots from centreline")
+                                         : tr("Lower pivots, distance from centreline"));
+}
+
+QStringList GenerateDialog::sideViewFacts() const
+{
+    QStringList facts;
+    if (const std::optional<DesignPitchCentre> centre = pitchCentreFromAntis(parameters()))
+        facts << tr("The car's pitch centre, from both antis: %1 mm behind the front axle, %2 mm high.")
+                     .arg(centre->behind, 0, 'f', 1)
+                     .arg(centre->height, 0, 'f', 1);
+    else
+        facts << tr("The car has no pitch centre: the two axles' lines never cross.");
+    for (const GeneratedCorner& corner : m_plan.corners) {
+        const Vec3 arm = corner.pitchCentre - corner.at(DesignRole::ContactPatch);
+        if (arm.z == 0.0) continue; // level: it has no end to measure to
+        facts << tr("%1: the side-view swing arm comes to %2 mm.")
+                     .arg(axlePositionLabel(corner.axle))
+                     .arg(std::hypot(arm.x, arm.z), 0, 'f', 0);
+    }
+    return facts;
 }
 
 void GenerateDialog::showPlan()
@@ -660,6 +625,7 @@ void GenerateDialog::showPlan()
     QString notes;
     if (!m_plan.advice.isEmpty())
         notes += tr("<b>Bump steer</b> (advice, not applied)") + bulleted(m_plan.advice);
+    notes += tr("<b>Side view</b>") + bulleted(sideViewFacts());
     if (!m_plan.warnings.isEmpty())
         notes += tr("<b>Worth knowing</b>") + bulleted(m_plan.warnings);
     if (m_plan.steeringChanged) {

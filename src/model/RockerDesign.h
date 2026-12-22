@@ -83,29 +83,6 @@ struct RockerPoints {
 /// Lay @p design out. Pure.
 RockerPoints layOutRocker(const RockerDesign& design);
 
-/// @p points under the names @p names gives a rocker's roles. A role it does not
-/// name is not written.
-HardpointTable nameRockerPoints(const RockerPoints& points, const MechanismTemplate& names);
-
-/// @p design moved so that its pushrod arm ends at @p pushrodEnd: the pushrod
-/// decides where the rocker is, and the rocker keeps its shape and its axis.
-/// Nothing when that puts the pivot across the centreline from the pushrod,
-/// where the arms would turn the other way.
-std::optional<RockerDesign> rockerReaching(RockerDesign design, const Vec3& pushrodEnd);
-
-/// @p design turned so that a pushrod running along @p pushrod lies in its
-/// plane: its axis square to the pushrod, and as near to @p armAxis -- the pivot
-/// axis of the wishbone the pushrod is on -- as that allows. It keeps the end of
-/// its axis that was ahead, so its arms keep turning the way they did.
-RockerDesign rockerSquareTo(RockerDesign design, const Vec3& pushrod, const Vec3& armAxis);
-
-/// The rocker @p corner has: its design out of @p designs with the pivot where
-/// the table has it, else the one the table holds, read back, else the default
-/// shape. @p designed says whether it was the first of those.
-RockerDesign currentRocker(const QString& corner, const std::vector<RockerDesign>& designs,
-                           const LinkageTemplate& templ, const MirrorSpec& mirror,
-                           const HardpointTable& table, bool* designed = nullptr);
-
 /// Every rocker in @p designs, named through @p templ's mechanism, folded into
 /// @p current with the far side through @p mirror -- the same plan Generate
 /// from Design makes, so the dialog previews and the window applies it the
@@ -113,6 +90,10 @@ RockerDesign currentRocker(const QString& corner, const std::vector<RockerDesign
 DesignPlan planRockers(const std::vector<RockerDesign>& designs, const LinkageTemplate& templ,
                        const MirrorSpec& mirror, const HardpointTable& current,
                        const HardpointTable& baseline);
+
+/// The names @p names gives one rocker's points, those @p table has: the pivot,
+/// its axis point, the ends of its arms and both ends of the damper.
+QStringList rockerPointNames(const MechanismTemplate& names, const HardpointTable& table);
 
 /// The points of each designed rocker that move as one part -- the pivot, its
 /// axis point, the ends of its arms and the damper with both its ends -- by
