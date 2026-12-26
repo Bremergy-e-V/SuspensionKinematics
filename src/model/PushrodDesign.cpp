@@ -90,7 +90,7 @@ Vec3 findInboard(const PushrodDesign& design, const Vec3& start, const SwingPlan
     const std::optional<RayHit> hit = chassis->castRay(start, plane.inboard);
     if (!hit) {
         out->warning = tr("Looking inboard at z = %1 mm finds no chassis, so the chassis end "
-                          "was put %2 mm from the centreline.")
+                          "was put %2 mm from the centerline.")
                            .arg(start.z)
                            .arg(design.inboardY);
         return inboardAcrossTheCar(design, start, plane, side);

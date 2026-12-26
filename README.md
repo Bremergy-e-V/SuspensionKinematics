@@ -6,7 +6,7 @@ Import geometry and inspect it, as a shaded solid or as its triangle mesh, with 
 camera that behaves the way a CAD user expects; import the suspension hardpoints
 from the spreadsheet they already live in, see them in the viewport, edit them,
 mirror them to the other side, and write them straight back; hang real wheels and
-rims off the wheel centres. Bump/roll sweeps and camber/toe plots build on top
+rims off the wheel centers. Bump/roll sweeps and camber/toe plots build on top
 of it.
 
 Work lives in a **project**: the tool opens with a list of them, and everything
@@ -220,7 +220,7 @@ What counts as a change to the points:
 - a coordinate, however it was changed -- a table cell, an arrow, the X, Y or Z
   field;
 - what a point is for: its type, its two parts, its bushing;
-- adding, deleting and renaming a point (a wheel centred on a renamed point
+- adding, deleting and renaming a point (a wheel centered on a renamed point
   follows it back and forth);
 - Generate from Design, Rocker and Pushrod and Damper, each as one step;
 - the static camber and toe, which Generate from Design sets along with the
@@ -243,16 +243,16 @@ nothing to undo.
 **Hardpoints ▸ Generate from Design** (`Ctrl+G`) works out the wishbones, the
 upright and the steering from vehicle targets: wheelbase and track, weight
 distribution and brake bias, loaded radius, static camber and toe, caster and
-kingpin inclination, scrub radius and trail, the roll centre and the front-view
-swing arm, anti-dive or anti-lift and the pitch centre height, the ball joint
+kingpin inclination, scrub radius and trail, the roll center and the front-view
+swing arm, anti-dive or anti-lift and the pitch center height, the ball joint
 heights, the planform of each wishbone leg, and the steering arm. The defaults are
 the 2025 car.
 
 The construction is ported from the team's Python geometry editor, with its bugs
 fixed: the contact patch is computed down the wheel's own plane, so camber and toe
 are real inputs; anti-dive is measured over the whole wheelbase; the side-view
-instant centre is placed off the contact patch; and each arm's plane contains its
-ball joint and both instant centres. The points are named through your linkage
+instant center is placed off the contact patch; and each arm's plane contains its
+ball joint and both instant centers. The points are named through your linkage
 template, the far side comes from your mirror rule, and the steering is written
 into the template: an axle generated without a rack is not steered by one.
 
@@ -264,7 +264,7 @@ rod end, which is what takes the bump steer out. That is advice; it is never
 applied for you. With geometry imported, **Place chassis pivots on the imported
 chassis surface** extends each wishbone leg inboard until it meets the chassis and
 puts the pivot there, *Chassis clearance* off the surface, instead of at the pivot
-distance from the centreline — worth doing when the geometry is the chassis on its
+distance from the centerline — worth doing when the geometry is the chassis on its
 own. A leg that misses the chassis goes to the pivot distance after all, which you set
 right below it. The targets are kept in the project, so reopening the dialog starts
 where you left it.
@@ -285,7 +285,7 @@ an offset forward, inboard and up is measured from that ideal position. The oute
 goes on the line to the ball joint, or at an offset of your own from it.
 
 A rocker is slid along the car, as one part, until its pushrod is ideal; its height,
-its distance from the centreline and its axis stay what you set in **Rocker**. You can
+its distance from the centerline and its axis stay what you set in **Rocker**. You can
 also leave it where it is. The dialog shows the angles the pushrod makes with its
 wishbone.
 
@@ -296,7 +296,7 @@ number, its name and its three coordinates, and four things you set:
 
 | Column | What it is |
 |---|---|
-| **Point Type** | what the solver does with the point. **To Body/Ground** holds it to the chassis, **Solved** lets the linkage work it out as the wheel moves, **Dependent** carries it along with a body that does move — a wheel centre on the upright, a sensor bracket |
+| **Point Type** | what the solver does with the point. **To Body/Ground** holds it to the chassis, **Solved** lets the linkage work it out as the wheel moves, **Dependent** carries it along with a body that does move — a wheel center on the upright, a sensor bracket |
 | **Part 1**, **Part 2** | the two bodies that meet at that joint: the lower wishbone and the upright, a damper and the chassis |
 | **Bushing** | which compliance bushing acts there, by index into your own stiffness and damping map. `—` is a rigid joint |
 
@@ -328,7 +328,7 @@ name. It follows your desktop's light or dark theme.
 ### Mirroring
 
 The car is symmetric, so the table holds **one side** and the other is worked
-out from it. Every point off the centre plane (`y = 0`, ISO 8855) gets a mirror
+out from it. Every point off the center plane (`y = 0`, ISO 8855) gets a mirror
 image on the far side automatically -- it is what the far corners are drawn and
 solved from -- but it is never listed in the hardpoint table and never written
 into the workbook: what you export holds only the points you entered. A point
@@ -465,7 +465,7 @@ other point. Name them this way in CAD:
 | `{corner}_ARB_DropLink_O` | the drop link's upper end, on the body the mount names (the rocker, as shipped) | yes |
 | `{corner}_ARB_ArmEnd` | the drop link's lower end, on the bar's arm | yes |
 | `{corner}_ARB_ArmRoot` | where the arm meets the bar: a point **on the bar's axis of rotation** | yes |
-| `{corner}_ARB_Bearing` | a second point on that axis, fixed to the chassis — the centre of the bar's bearing | no |
+| `{corner}_ARB_Bearing` | a second point on that axis, fixed to the chassis — the center of the bar's bearing | no |
 
 **Where the drop link picks up** is `mechanism.antiRollBar.mount` in the
 template: `rocker` (the default), `upperArm`, `lowerArm` or `upright`, the same
@@ -503,7 +503,7 @@ parts you added to it by hand have to be added again.
 The analysis dock (`Ctrl+K`) puts an axle through **bump**, **roll** or
 **steer** and plots what it does: camber (to the body, and to the ground), toe,
 caster, kingpin inclination, scrub radius, trail, track and wheelbase change,
-damper travel and installation ratio, the roll centre, the anti-roll bar's twist
+damper travel and installation ratio, the roll center, the anti-roll bar's twist
 and Ackermann. **Curve** picks the one plot. Beside it, **Show** says what is
 drawn in it, the way Lotus does it: tick **Front** and **Rear** to overlay both
 axles in one colour each, **Left** and **Right** for the wheels, solid and dashed.
@@ -518,14 +518,14 @@ ticked, side by side, and only the wheels ticked.
 **Linkage ▸ Static Camber and Toe** sets each axle's static camber and toe as
 numbers, the way Lotus's *Set Static Angles* does. The wheel's axis is built from
 them and the contact patch is computed from that — a tyre radius from the wheel
-centre, straight down the wheel's own plane onto the ground — so neither has to
+center, straight down the wheel's own plane onto the ground — so neither has to
 be placed as a hardpoint. The far side takes the same numbers, mirrored.
 
 An axle you have not set reads its angles off its hardpoints: a
 `{corner}_WheelAxis` point if the table has one, otherwise the contact patch
-under the wheel centre, which gives camber and assumes zero toe. That is where
+under the wheel center, which gives camber and assumes zero toe. That is where
 a workbook's static camber has always come from, and it is easy to miss — the
-26_DY workbook's patch sits 0.8 mm outboard of its wheel centre, which is
+26_DY workbook's patch sits 0.8 mm outboard of its wheel center, which is
 −0.2°. The dialog shows what each axle currently reads and where it read it.
 
 With the angles set, a contact patch in the table only says how high the ground
@@ -575,14 +575,14 @@ reads positive.
 
 **Geometry ▸ Add Wheels** draws a real tyre and rim at the corners, which is
 what turns a cloud of points into something recognisable as a car. One dialog:
-pick the hardpoint each of the four wheels is centred on, and pick a tyre model
+pick the hardpoint each of the four wheels is centered on, and pick a tyre model
 and a rim model — STEP or STL, whatever this build can import. Both are copied
 into the project like every other asset, and both are optional: a rim on its own
 is a perfectly good way to see where the wheels sit.
 
 The four corners are guessed for you from the table when you open the dialog on a
 project that has no wheels yet. Names are matched loosely — anything that reads
-like a wheel centre, in English or German — and which corner each one belongs to
+like a wheel center, in English or German — and which corner each one belongs to
 comes from where the point actually is, since **+X is forward and +Y is left**.
 Check it and move on.
 
@@ -594,13 +594,13 @@ Two settings decide how a model lands on its hardpoint:
   is the corner you assigned that decides this, not the sign of the coordinate,
   so a workbook measured in somebody else's frame still comes out facing the
   right way.
-- **Put the centre of each model on its hardpoint** — on for a wheel modelled on
+- **Put the center of each model on its hardpoint** — on for a wheel modelled on
   its own, wherever its origin happens to sit; off for one already positioned in
   vehicle coordinates, which is then placed by its own origin. The wheel and the
   rim are measured separately, so they do not have to share an origin.
 
 Everything here lives in the project: the two models, the four hardpoint names,
-how they are placed, and whether they are drawn at all. A wheel centre you edit
+how they are placed, and whether they are drawn at all. A wheel center you edit
 in the table takes its wheel with it as you type. **Geometry ▸ Remove Wheels**
 deletes the copies from the project folder; the files they came from are not
 touched.

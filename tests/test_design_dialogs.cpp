@@ -120,7 +120,7 @@ void TestDesignDialogs::theSideViewIsGivenByAntiAndHeight()
 
     bool heightAsked = false;
     for (const QLabel* label : dialog.findChildren<QLabel*>()) {
-        heightAsked |= label->text() == QLatin1String("Pitch centre height");
+        heightAsked |= label->text() == QLatin1String("Pitch center height");
         QVERIFY(label->text() != QLatin1String("Side-view swing arm"));
     }
     QVERIFY(heightAsked);
@@ -136,7 +136,7 @@ void TestDesignDialogs::thePivotDistancesStayOpenWithAChassis()
                           [&nothing] { return &nothing; });
     bool labelled = false;
     for (const QLabel* label : dialog.findChildren<QLabel*>())
-        labelled |= label->text() == QLatin1String("Where no chassis is hit, upper pivots from centreline");
+        labelled |= label->text() == QLatin1String("Where no chassis is hit, upper pivots from centerline");
     QVERIFY(labelled);
     bool open = false;
     for (const QDoubleSpinBox* spin : dialog.findChildren<QDoubleSpinBox*>())

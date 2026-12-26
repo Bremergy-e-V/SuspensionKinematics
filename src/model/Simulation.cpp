@@ -181,7 +181,7 @@ Simulation Simulation::build(const LinkageTemplate& templ, const HardpointTable&
         simulation.m_note = table.isEmpty()
                                 ? tr("Import hardpoints to simulate.")
                                 : tr("No axle in this table resolves to a complete mechanism. The "
-                                     "solver needs both wishbones, the tie rod and a wheel centre.");
+                                     "solver needs both wishbones, the tie rod and a wheel center.");
     }
     return simulation;
 }

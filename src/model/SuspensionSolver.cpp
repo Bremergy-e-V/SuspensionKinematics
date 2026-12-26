@@ -356,7 +356,7 @@ bool CornerSolver::bindGraph(MechanismGraph graph, bool stated, QString* error)
     if (outer < 0 || front < 0 || center < 0) {
         if (error)
             *error = tr("The configuration says nothing about the lower wishbone or the wheel "
-                        "centre, so there is nothing to drive the corner by or to read it off.");
+                        "center, so there is nothing to drive the corner by or to read it off.");
         return false;
     }
     m_drivenBody = sharedBody(m_graphSource.points[std::size_t(outer)],

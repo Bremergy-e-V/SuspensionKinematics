@@ -41,7 +41,7 @@ public:
             .iconText = tr("Generate\nfrom Design"),
             .shortcut = QKeySequence(QStringLiteral("Ctrl+G")),
             .statusTip = tr("Work out the wishbones, the upright and the steering from vehicle "
-                            "targets: track, caster, roll centre, anti-dive and the rest."),
+                            "targets: track, caster, roll center, anti-dive and the rest."),
             .ribbon = { { QStringLiteral("hardpoints"), tr("Create"), RibbonButton::Large, nullptr, 50 } },
             .run = [this] { generateFromDesignDialog(); },
             .enabledWhen = [this] {

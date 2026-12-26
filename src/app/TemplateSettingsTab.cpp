@@ -34,7 +34,7 @@ const RoleName kRoles[] = {
     { &MechanismTemplate::upperOuter, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Upper ball joint") },
     { &MechanismTemplate::tieRodInboard, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Inner tie rod end (steering)") },
     { &MechanismTemplate::tieRodOutboard, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Outer tie rod end") },
-    { &MechanismTemplate::wheelCenter, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Wheel centre") },
+    { &MechanismTemplate::wheelCenter, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Wheel center") },
     { &MechanismTemplate::wheelAxis, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Point on the wheel axis") },
     { &MechanismTemplate::contactPatch, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Contact patch") },
     { &MechanismTemplate::pushrodOuter, QT_TRANSLATE_NOOP("TemplateSettingsTab", "Pushrod, outer end") },

@@ -33,7 +33,7 @@ WheelDialog::WheelDialog(const HardpointTable& table, MirrorAxis mirror, const W
     setWindowTitle(tr("Add wheels"));
 
     // --- one centre per axle -----------------------------------------------
-    auto* cornerBox = new QGroupBox(tr("Wheel centres"), this);
+    auto* cornerBox = new QGroupBox(tr("Wheel centers"), this);
     auto* cornerForm = new QFormLayout(cornerBox);
     const QString axleLabels[] = { tr("Front axle"), tr("Rear axle") };
     for (int axle = 0; axle < int(m_axles.size()); ++axle) {
@@ -44,7 +44,7 @@ WheelDialog::WheelDialog(const HardpointTable& table, MirrorAxis mirror, const W
             if (!isGhostAt(m_table, row))
                 combo->addItem(m_table.points[std::size_t(row)].name,
                                m_table.points[std::size_t(row)].name);
-        combo->setToolTip(tr("The hardpoint at the centre of this axle's wheel. The wheel on the "
+        combo->setToolTip(tr("The hardpoint at the center of this axle's wheel. The wheel on the "
                              "other side goes on its mirror image. The models are placed there, "
                              "and follow the point when it moves."));
         m_axles[std::size_t(axle)] = combo;
@@ -53,7 +53,7 @@ WheelDialog::WheelDialog(const HardpointTable& table, MirrorAxis mirror, const W
     }
 
     auto* guess = new QPushButton(tr("Guess from the hardpoint names"), cornerBox);
-    guess->setToolTip(tr("Look for points named like a wheel centre and sort them by where they "
+    guess->setToolTip(tr("Look for points named like a wheel center and sort them by where they "
                          "are: forward is +X and left is +Y."));
     connect(guess, &QPushButton::clicked, this, [this] {
         WheelSpec guessed = guessWheelSpec(m_table);
@@ -73,7 +73,7 @@ WheelDialog::WheelDialog(const HardpointTable& table, MirrorAxis mirror, const W
     m_rimPath = buildModelRow(modelForm, tr("Rim:"), rimPath, tr("Choose the rim model"));
 
     auto* modelHint = new QLabel(
-        tr("One model each, drawn at every wheel centre. Leave a field empty to draw only the "
+        tr("One model each, drawn at every wheel center. Leave a field empty to draw only the "
            "other one. The files are copied into the project."),
         modelBox);
     modelHint->setWordWrap(true);
@@ -91,7 +91,7 @@ WheelDialog::WheelDialog(const HardpointTable& table, MirrorAxis mirror, const W
                                "all four corners. The far side is drawn as its mirror image."));
     placementForm->addRow(tr("The models are drawn for:"), m_modelSide);
 
-    m_alignToCenter = new QCheckBox(tr("Put the centre of each model on its hardpoint"),
+    m_alignToCenter = new QCheckBox(tr("Put the center of each model on its hardpoint"),
                                     placementBox);
     m_alignToCenter->setToolTip(tr("On for a wheel modelled on its own, wherever its origin sits. "
                                    "Off for one already positioned in vehicle coordinates, which "
@@ -240,7 +240,7 @@ void WheelDialog::refreshSummary()
 
     QStringList lines;
     if (placements.empty()) {
-        lines << tr("Pick the hardpoint each axle's wheel is centred on.");
+        lines << tr("Pick the hardpoint each axle's wheel is centered on.");
     } else if (models == 0) {
         lines << tr("Pick a tyre model, a rim model, or both.");
     } else {

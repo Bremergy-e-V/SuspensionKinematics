@@ -189,22 +189,22 @@ QWidget* GenerateDialog::buildTargets()
     };
     const CarSpec car[] = {
         { "Wheelbase", &DesignParameters::wheelbase, 300, 6000, 1, "mm",
-          "Distance along X between the front and the rear wheel centres." },
-        { "Centre of gravity, x", &DesignParameters::cogX, -20000, 20000, 1, "mm",
-          "Position of the centre of gravity along the car (X), in the same frame as the "
+          "Distance along X between the front and the rear wheel centers." },
+        { "Center of gravity, x", &DesignParameters::cogX, -20000, 20000, 1, "mm",
+          "Position of the center of gravity along the car (X), in the same frame as the "
           "hardpoints (ISO 8855: X forward, Y left, Z up). The two axles are placed either side "
           "of it by the wheelbase and the front weight share." },
-        { "Centre of gravity, height", &DesignParameters::cogHeight, 0, 3000, 1, "mm",
-          "Height of the centre of gravity above the ground (Z). Used for anti-dive and "
+        { "Center of gravity, height", &DesignParameters::cogHeight, 0, 3000, 1, "mm",
+          "Height of the center of gravity above the ground (Z). Used for anti-dive and "
           "anti-lift." },
         { "Weight on the front axle", &DesignParameters::frontWeight, 1, 99, 1, "%",
           "Share of the car's static weight carried by the front axle. Together with the "
-          "wheelbase it places the axles relative to the centre of gravity." },
+          "wheelbase it places the axles relative to the center of gravity." },
         { "Front brake bias", &DesignParameters::frontBrakeBias, 0, 100, 1, "%",
           "Share of the braking force produced by the front axle; the rear does the rest. "
           "Anti-dive and anti-lift are worked out from each axle's own share." },
         { "Loaded radius", &DesignParameters::loadedRadius, 10, 2000, 1, "mm",
-          "Height of the wheel centre above the ground (Z) with the car at ride height." },
+          "Height of the wheel center above the ground (Z) with the car at ride height." },
         { "Rim radius", &DesignParameters::rimRadius, 0, 2000, 1, "mm",
           "Inner radius of the rim, measured from the wheel's axis. A ball joint further from "
           "the axis than this would sit outside the rim, and is warned about. 0 turns the "
@@ -226,7 +226,7 @@ QWidget* GenerateDialog::buildTargets()
     m_useChassis->setEnabled(m_chassisAvailable);
     m_useChassis->setToolTip(
         m_chassisAvailable
-            ? tr("Instead of using the pivot distances from the centreline, each wishbone leg is "
+            ? tr("Instead of using the pivot distances from the centerline, each wishbone leg is "
                  "extended inboard from its ball joint until it hits the imported chassis; the "
                  "pivot is placed there, Chassis clearance away from the surface. A leg that "
                  "misses the chassis falls back to its pivot distance. Only use this when the "
@@ -273,24 +273,24 @@ QWidget* GenerateDialog::buildTargets()
     };
     const AxleSpec axle[] = {
         // First, so that they come under the "Chassis pivots" heading above.
-        { nullptr, "Upper pivots, distance from centreline", &AxleDesign::upperPivotY, 0, 3000, 1,
+        { nullptr, "Upper pivots, distance from centerline", &AxleDesign::upperPivotY, 0, 3000, 1,
           Mm,
-          "Lateral distance (Y) from the car's centreline to the front and rear chassis pivots "
+          "Lateral distance (Y) from the car's centerline to the front and rear chassis pivots "
           "of the upper wishbone. Each leg runs inboard from the ball joint until it reaches "
           "this distance. While the pivots are placed on the imported chassis surface, only a "
           "leg that misses the chassis ends here." },
-        { nullptr, "Lower pivots, distance from centreline", &AxleDesign::lowerPivotY, 0, 3000, 1,
+        { nullptr, "Lower pivots, distance from centerline", &AxleDesign::lowerPivotY, 0, 3000, 1,
           Mm,
-          "Lateral distance (Y) from the car's centreline to the front and rear chassis pivots "
+          "Lateral distance (Y) from the car's centerline to the front and rear chassis pivots "
           "of the lower wishbone. Each leg runs inboard from the ball joint until it reaches "
           "this distance. While the pivots are placed on the imported chassis surface, only a "
           "leg that misses the chassis ends here." },
         { "Wheel", "Track", &AxleDesign::track, 100, 5000, 1, Mm,
-          "Distance across the car (Y) between the centres of the left and right contact "
+          "Distance across the car (Y) between the centers of the left and right contact "
           "patches." },
         { nullptr, "Static camber", &AxleDesign::camber, -15, 15, 2, Deg,
           "Lean of the wheel in front view, relative to vertical. Negative leans the top of the "
-          "wheel inboard, toward the centreline. The same angle as in Linkage > Camber and Toe: "
+          "wheel inboard, toward the centerline. The same angle as in Linkage > Camber and Toe: "
           "stated there, it starts from there, and Generate writes it back." },
         { nullptr, "Static toe", &AxleDesign::toe, -10, 10, 3, Deg,
           "Angle of the wheel in top view, relative to the car's X axis. Positive (toe-in) "
@@ -302,41 +302,41 @@ QWidget* GenerateDialog::buildTargets()
           "of the axis rearward." },
         { nullptr, "Kingpin inclination", &AxleDesign::kingpinInclination, -45, 45, 2, Deg,
           "Lean of the steering axis in front view, relative to vertical. Positive leans the "
-          "top of the axis inboard, toward the centreline." },
+          "top of the axis inboard, toward the centerline." },
         { nullptr, "Scrub radius", &AxleDesign::scrubRadius, -300, 300, 1, Mm,
           "In front view, at the ground: the lateral distance (Y) from where the steering axis "
-          "meets the ground to the centre of the contact patch. Positive puts the contact "
+          "meets the ground to the center of the contact patch. Positive puts the contact "
           "patch outboard of the axis." },
         { nullptr, "Mechanical trail", &AxleDesign::mechanicalTrail, -300, 300, 1, Mm,
           "In side view, at the ground: the distance along X from where the steering axis meets "
-          "the ground back to the centre of the contact patch. Positive puts the contact patch "
+          "the ground back to the center of the contact patch. Positive puts the contact patch "
           "behind the axis." },
-        { "Instant centres", "Roll centre height", &AxleDesign::rollCentreHeight, -500, 1000, 1,
-          Mm, "Height above the ground (Z) of this axle's roll centre at design. The front-view "
-          "instant centre is placed on the line from the contact patch through this point." },
+        { "Instant centers", "Roll center height", &AxleDesign::rollCentreHeight, -500, 1000, 1,
+          Mm, "Height above the ground (Z) of this axle's roll center at design. The front-view "
+          "instant center is placed on the line from the contact patch through this point." },
         { nullptr, "Front-view swing arm", &AxleDesign::frontViewSwingArm, 1, 1e7, 0, Mm,
           "In front view: the lateral distance (Y) from the contact patch inboard to the "
-          "front-view instant centre, where the two wishbone planes meet. Longer means less "
+          "front-view instant center, where the two wishbone planes meet. Longer means less "
           "camber change in bump." },
         { nullptr, "Anti-dive / anti-lift", &AxleDesign::antiPercent, -200, 300, 1, Pct,
           "Percentage of the braking load transfer taken by the suspension geometry instead of "
           "the springs. Front: anti-dive, rear: anti-lift. 0 % = none, 100 % = full." },
-        { nullptr, "Pitch centre height", &AxleDesign::pitchCentreHeight, -3000, 10000, 1, Mm,
-          "Height above the ground (Z) of this axle's side-view instant centre, which it pitches "
+        { nullptr, "Pitch center height", &AxleDesign::pitchCentreHeight, -3000, 10000, 1, Mm,
+          "Height above the ground (Z) of this axle's side-view instant center, which it pitches "
           "about. The anti-dive / anti-lift above sets the line from the contact patch, this sets "
-          "where on that line the centre is, and the side-view swing arm's length follows. Give "
-          "both axles the height of the car's own pitch centre, shown on the right, and their "
-          "centres meet there." },
-        { "Wishbones", "Upper ball joint, height above wheel centre", &AxleDesign::upperJointHeight,
+          "where on that line the center is, and the side-view swing arm's length follows. Give "
+          "both axles the height of the car's own pitch center, shown on the right, and their "
+          "centers meet there." },
+        { "Wishbones", "Upper ball joint, height above wheel center", &AxleDesign::upperJointHeight,
           -500, 500, 1, Mm,
-          "Vertical distance (Z) from the wheel centre up to the upper ball joint. The joint is "
+          "Vertical distance (Z) from the wheel center up to the upper ball joint. The joint is "
           "placed on the steering axis at that height, so caster and kingpin inclination decide "
-          "its X and Y. Positive is above the wheel centre." },
-        { nullptr, "Lower ball joint, depth below wheel centre", &AxleDesign::lowerJointDrop, -500,
+          "its X and Y. Positive is above the wheel center." },
+        { nullptr, "Lower ball joint, depth below wheel center", &AxleDesign::lowerJointDrop, -500,
           500, 1, Mm,
-          "Vertical distance (Z) from the wheel centre down to the lower ball joint, placed on "
-          "the steering axis. Positive is below the wheel centre. The outer tie rod end is put "
-          "at this same distance from the wheel centre, in side view." },
+          "Vertical distance (Z) from the wheel center down to the lower ball joint, placed on "
+          "the steering axis. Positive is below the wheel center. The outer tie rod end is put "
+          "at this same distance from the wheel center, in side view." },
         { nullptr, "Upper wishbone front leg, angle in top view", &AxleDesign::upperForwardAngle,
           -79, 79, 1, Deg,
           "In top view: the angle between the front leg (ball joint to front chassis pivot) and "
@@ -357,16 +357,16 @@ QWidget* GenerateDialog::buildTargets()
           "In top view: the angle between the rear leg (ball joint to rear chassis pivot) and a "
           "line straight across the car (Y). 0 runs straight across; positive angles the leg "
           "rearward (-X) as it goes inboard, negative forward." },
-        { "Steering", "Outer tie rod end, x behind wheel centre", &AxleDesign::steeringArm, -500,
+        { "Steering", "Outer tie rod end, x behind wheel center", &AxleDesign::steeringArm, -500,
           500, 1, Mm,
-          "Longitudinal distance (X) from the wheel centre to the outer tie rod end. Positive "
-          "puts the tie rod behind the wheel centre, negative ahead of it. Its height follows "
+          "Longitudinal distance (X) from the wheel center to the outer tie rod end. Positive "
+          "puts the tie rod behind the wheel center, negative ahead of it. Its height follows "
           "from the lower ball joint's depth." },
         { nullptr, "Outer tie rod end, y inboard of steering axis", &AxleDesign::ackermann, -200,
           200, 1, Mm,
           "Lateral distance (Y) from the steering axis inboard to the outer tie rod end, at the "
-          "tie rod end's height. Positive is toward the centreline. With the distance behind "
-          "the wheel centre it sets the steering arm's angle in top view, and with it the "
+          "tie rod end's height. Positive is toward the centerline. With the distance behind "
+          "the wheel center it sets the steering arm's angle in top view, and with it the "
           "Ackermann." },
         { nullptr, "Inner tie rod end, x offset from outer end", &AxleDesign::tieRodInboardOffsetX,
           -500, 500, 1, Mm,
@@ -547,21 +547,21 @@ void GenerateDialog::rebuildPlan()
 void GenerateDialog::labelPivotDistances()
 {
     const bool onChassis = m_useChassis->isEnabled() && m_useChassis->isChecked();
-    m_upperPivotLabel->setText(onChassis ? tr("Where no chassis is hit, upper pivots from centreline")
-                                         : tr("Upper pivots, distance from centreline"));
-    m_lowerPivotLabel->setText(onChassis ? tr("Where no chassis is hit, lower pivots from centreline")
-                                         : tr("Lower pivots, distance from centreline"));
+    m_upperPivotLabel->setText(onChassis ? tr("Where no chassis is hit, upper pivots from centerline")
+                                         : tr("Upper pivots, distance from centerline"));
+    m_lowerPivotLabel->setText(onChassis ? tr("Where no chassis is hit, lower pivots from centerline")
+                                         : tr("Lower pivots, distance from centerline"));
 }
 
 QStringList GenerateDialog::sideViewFacts() const
 {
     QStringList facts;
     if (const std::optional<DesignPitchCentre> centre = pitchCentreFromAntis(parameters()))
-        facts << tr("The car's pitch centre, from both antis: %1 mm behind the front axle, %2 mm high.")
+        facts << tr("The car's pitch center, from both antis: %1 mm behind the front axle, %2 mm high.")
                      .arg(centre->behind, 0, 'f', 1)
                      .arg(centre->height, 0, 'f', 1);
     else
-        facts << tr("The car has no pitch centre: the two axles' lines never cross.");
+        facts << tr("The car has no pitch center: the two axles' lines never cross.");
     for (const GeneratedCorner& corner : m_plan.corners) {
         const Vec3 arm = corner.pitchCentre - corner.at(DesignRole::ContactPatch);
         if (arm.z == 0.0) continue; // level: it has no end to measure to

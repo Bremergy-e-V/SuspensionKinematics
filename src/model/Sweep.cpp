@@ -1053,12 +1053,12 @@ QString sweepMeasureLabel(SweepMeasure measure)
     case SweepMeasure::DamperLength: return tr("Damper length");
     case SweepMeasure::DamperTravel: return tr("Damper travel");
     case SweepMeasure::InstallationRatio: return tr("Installation ratio");
-    case SweepMeasure::RollCentreHeight: return tr("Roll centre height");
-    case SweepMeasure::RollCentreLateral: return tr("Roll centre offset");
+    case SweepMeasure::RollCentreHeight: return tr("Roll center height");
+    case SweepMeasure::RollCentreLateral: return tr("Roll center offset");
     case SweepMeasure::SideViewCentreLongitudinal: return tr("Side-view IC, ahead of contact patch");
     case SweepMeasure::SideViewCentreHeight: return tr("Side-view IC height");
-    case SweepMeasure::PitchCentreLongitudinal: return tr("Pitch centre x");
-    case SweepMeasure::PitchCentreHeight: return tr("Pitch centre height");
+    case SweepMeasure::PitchCentreLongitudinal: return tr("Pitch center x");
+    case SweepMeasure::PitchCentreHeight: return tr("Pitch center height");
     case SweepMeasure::AntiRollTwist: return tr("Anti-roll bar twist");
     case SweepMeasure::Ackermann: return tr("Ackermann");
     case SweepMeasure::TyreDeflection: return tr("Tyre deflection");

@@ -57,7 +57,7 @@ StaticAnglesDialog::StaticAnglesDialog(const std::vector<StaticAnglesAxle>& axle
         row.camber->setSuffix(tr(" deg"));
         row.camber->setToolTip(tr("Static camber: the lean of the wheel in front view, relative "
                                   "to vertical. Negative leans the top of the wheel inboard, "
-                                  "toward the centreline."));
+                                  "toward the centerline."));
         row.toe = new QDoubleSpinBox(this);
         row.toe->setRange(-10.0, 10.0);
         row.toe->setDecimals(3);
@@ -65,7 +65,7 @@ StaticAnglesDialog::StaticAnglesDialog(const std::vector<StaticAnglesAxle>& axle
         row.toe->setSuffix(tr(" deg"));
         row.toe->setToolTip(tr("Static toe: the angle of the wheel in top view, relative to the "
                                "car's X axis. Positive is toe-in: the front of the wheel points "
-                               "toward the centreline."));
+                               "toward the centerline."));
         const StaticAlignment shown = axle.stated.value_or(axle.fromHardpoints);
         row.camber->setValue(shown.camber);
         row.toe->setValue(shown.toe);
@@ -134,7 +134,7 @@ void StaticAnglesDialog::refresh(Row& row)
             source = tr("from the wheel axis point, %1.").arg(axle.sourcePoint);
             break;
         case WheelAttitude::ContactPatch:
-            source = tr("camber from the contact patch %1 under the wheel centre, and zero "
+            source = tr("camber from the contact patch %1 under the wheel center, and zero "
                         "toe, which a patch cannot state.")
                          .arg(axle.sourcePoint);
             break;
@@ -155,13 +155,13 @@ void StaticAnglesDialog::refresh(Row& row)
     bool grounded = false;
     const double radius = tireRadiusToGround(axle.wheelCenter, axis, axle.groundZ, &grounded);
     if (!grounded) {
-        row.note->setText(tr("The wheel centre is not above the ground, so there is no contact "
+        row.note->setText(tr("The wheel center is not above the ground, so there is no contact "
                              "patch to compute."));
         return;
     }
     const Vec3 patch = contactPatchFor(axle.wheelCenter, axis, radius);
     row.note->setText(tr("Contact patch, computed: x %1, y %2, z %3 mm, %4 mm down the wheel's "
-                         "own plane from its centre.")
+                         "own plane from its center.")
                           .arg(millimetres(patch.x), millimetres(patch.y), millimetres(patch.z),
                                millimetres(radius)));
 }

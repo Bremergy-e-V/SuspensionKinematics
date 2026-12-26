@@ -94,7 +94,7 @@ SweepParametersDialog::SweepParametersDialog(QWidget* parent) : QDialog(parent)
     auto* steerBox = new QVBoxLayout(m_steerGroup);
     auto* steerForm = new QFormLayout;
     m_steerTravel = addNumber(steerForm, tr("Steer travel (mm)"), 0.0, 500.0, 2, 1.0,
-                              tr("Rack movement either side of centre. Positive moves the rack "
+                              tr("Rack movement either side of center. Positive moves the rack "
                                  "to the left (+Y)."));
     m_steerIncrement = addNumber(steerForm, tr("Increment (mm)"), 0.01, 100.0, 3, 0.5,
                                  tr("Millimetres of rack between solved positions."));

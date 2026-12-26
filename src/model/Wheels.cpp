@@ -149,7 +149,7 @@ std::vector<WheelPlacement> resolveWheels(const WheelSpec& spec, const Hardpoint
             // Not an error: the workbook may have been replaced by one that
             // names its points differently, and the rest still draws.
             if (warnings) {
-                *warnings << tr("The %1 wheel is centred on \"%2\", which is not in the "
+                *warnings << tr("The %1 wheel is centered on \"%2\", which is not in the "
                                 "hardpoint table.")
                                  .arg(wheelCornerLabel(corner).toLower(), name);
             }

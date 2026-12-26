@@ -313,7 +313,7 @@ QHBoxLayout* AnalysisPanel::buildShowRow()
         toggle->setToolTip(
             tr("Which wheels to plot: the left drawn solid, the right dashed. On a car whose "
                "two sides mirror each other one of them is all there is to read: the left "
-               "wheel at +10 mm of rack is the right wheel at -10. The roll centre and the "
+               "wheel at +10 mm of rack is the right wheel at -10. The roll center and the "
                "other axle-wide curves are drawn either way."));
         connect(toggle, &QCheckBox::toggled, this, &AnalysisPanel::toggleSide);
         row->addWidget(toggle);

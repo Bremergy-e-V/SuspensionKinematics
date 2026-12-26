@@ -97,7 +97,7 @@ QString pointTypeDescription(PointType type)
                   "other -- a pushrod bolted to a damper's shaft. Fixed to a compressible part, "
                   "the other part keeps the strut's line.");
     case PointType::Dependent:
-        return tr("Carried rigidly by a body that moves -- a wheel centre on the upright, a "
+        return tr("Carried rigidly by a body that moves -- a wheel center on the upright, a "
                   "sensor bracket -- so it follows without being solved for.");
     case PointType::ContactPatch:
         return tr("Where the tyre touches the road, under the wheel on Part 1. It is worked "

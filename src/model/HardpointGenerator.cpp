@@ -75,13 +75,13 @@ std::optional<SideViewReach> sideViewReach(const DesignParameters& p, AxlePositi
     const QString anti = axle == AxlePosition::Front ? tr("anti-dive") : tr("anti-lift");
     if (!climb) {
         *warnings << tr("This axle does none of the braking, so %1 means nothing here; its line "
-                        "is level and the pitch centre height is not used.")
+                        "is level and the pitch center height is not used.")
                          .arg(anti);
         return SideViewReach{ kFarSideView, 0.0 };
     }
     if (std::abs(*climb) < 1e-9) {
         *warnings << tr("With no %1 the side view's line is level and never reaches a height, so "
-                        "the pitch centre height is not used.")
+                        "the pitch center height is not used.")
                          .arg(anti);
         return SideViewReach{ kFarSideView, 0.0 };
     }
@@ -102,7 +102,7 @@ QString designRoleLabel(DesignRole role)
     case DesignRole::UpperOuter: return tr("upper ball joint");
     case DesignRole::TieRodInboard: return tr("inner tie rod end");
     case DesignRole::TieRodOutboard: return tr("outer tie rod end");
-    case DesignRole::WheelCenter: return tr("wheel centre");
+    case DesignRole::WheelCenter: return tr("wheel center");
     case DesignRole::WheelAxis: return tr("point on the wheel axis");
     case DesignRole::ContactPatch: return tr("contact patch");
     }
@@ -155,7 +155,7 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
         return fail(tr("The front axle has to carry some of the car, and not all of it."));
     if (!(p.frontBrakeBias >= 0.0 && p.frontBrakeBias <= 100.0))
         return fail(tr("The brake bias is a percentage, from 0 to 100."));
-    if (!(p.loadedRadius > 0.0)) return fail(tr("The wheel centre has to be above the ground."));
+    if (!(p.loadedRadius > 0.0)) return fail(tr("The wheel center has to be above the ground."));
     if (!(a.track > 0.0)) return fail(tr("The track has to be wider than nothing."));
     if (!(std::abs(a.camber) < 45.0 && std::abs(a.toe) < 45.0))
         return fail(tr("Camber and toe are a few degrees, and these are not."));
@@ -249,7 +249,7 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
     //    where the solver reads it back.
     const std::optional<SideViewReach> reach = sideViewReach(p, axle, &out.warnings);
     if (!reach)
-        return fail(tr("The pitch centre height puts the side-view instant centre on the contact "
+        return fail(tr("The pitch center height puts the side-view instant center on the contact "
                        "patch; it has to be off the ground."));
     const double toward = front ? -1.0 : 1.0;
     out.pitchCentre = Vec3(cp.x + toward * reach->toward, wc.y, cp.z + reach->up);
@@ -263,7 +263,7 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
     out.lowerNormal = planeOf(lowerOuter);
     for (const Vec3* normal : { &out.upperNormal, &out.lowerNormal }) {
         if (normal->length() < 1e-9)
-            return fail(tr("A ball joint lies on the line through the two instant centres, so its "
+            return fail(tr("A ball joint lies on the line through the two instant centers, so its "
                            "wishbone has no plane."));
         if (std::abs(normal->z) < 1e-6 * normal->length())
             return fail(tr("A wishbone's plane stands on edge, so its legs cannot be laid in it."));
@@ -282,7 +282,7 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
                              QString* error) -> Vec3 {
         const double span = s * outer.y - pivotY;
         if (span <= 0.0) {
-            *error = tr("The %1 is set %2 mm from the centreline, which is outboard of its ball "
+            *error = tr("The %1 is set %2 mm from the centerline, which is outboard of its ball "
                         "joint.")
                          .arg(designRoleLabel(role), number(pivotY));
             return outer;
@@ -296,7 +296,7 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
         // geometry -- which is what an imported upright or wheel looks like.
         if (chassis->distanceTo(outer) < p.chassisClearance) {
             out.warnings << tr("The %1 ball joint is inside the imported geometry, so the %2 was "
-                               "put at its distance from the centreline instead. Is the upright "
+                               "put at its distance from the centerline instead. Is the upright "
                                "part of that model?")
                                 .arg(role == DesignRole::UpperFront || role == DesignRole::UpperRear
                                          ? tr("upper")
@@ -312,7 +312,7 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
             // Said rather than covered up: the Python tool invented y = 200
             // here, which is why its output could not be trusted unattended.
             out.warnings << tr("The %1's leg misses the imported chassis, so it was put %2 mm "
-                               "from the centreline, as set under Chassis pivots.")
+                               "from the centerline, as set under Chassis pivots.")
                                 .arg(which, number(pivotY));
             return onLine;
         }
@@ -361,8 +361,8 @@ GeneratedCorner generateCorner(const DesignParameters& p, AxlePosition axle,
         drop = std::sqrt(std::max(0.0, a.lowerJointDrop * a.lowerJointDrop
                                            - a.steeringArm * a.steeringArm));
     } else {
-        out.warnings << tr("The outer tie rod end is set further behind the wheel centre than "
-                           "the lower ball joint's %1 mm depth, so it was put at wheel-centre "
+        out.warnings << tr("The outer tie rod end is set further behind the wheel center than "
+                           "the lower ball joint's %1 mm depth, so it was put at wheel-center "
                            "height.")
                             .arg(number(a.lowerJointDrop));
     }

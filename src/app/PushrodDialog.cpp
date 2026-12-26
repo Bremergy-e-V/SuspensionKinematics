@@ -144,7 +144,7 @@ QWidget* PushrodDialog::buildColumns(const std::vector<PushrodDesign>& stored)
                                tr("Rocker"),
                                tr("Inboard end, height at the chassis"),
                                tr("Clearance to chassis"),
-                               tr("Where no chassis is hit, from centreline"),
+                               tr("Where no chassis is hit, from centerline"),
                                tr("Inboard end, offset from ideal, forward (x)"),
                                tr("Inboard end, offset from ideal, inboard (y)"),
                                tr("Inboard end, offset from ideal, up (z)"),

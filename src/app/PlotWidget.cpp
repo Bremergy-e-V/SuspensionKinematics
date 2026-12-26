@@ -233,10 +233,10 @@ QString PlotWidget::emptyText() const
     if (m_measure == SweepMeasure::Ackermann && lead->kind != SweepKind::Steer)
         return tr("Ackermann is read off a steer sweep.");
     if (sweepMeasureIsCarWide(m_measure) && lead->kind == SweepKind::Steer)
-        return tr("The pitch centre is read off a bump or roll sweep.");
+        return tr("The pitch center is read off a bump or roll sweep.");
     if (sweepMeasureIsCarWide(m_measure))
-        return tr("Nothing to plot: the pitch centre needs a front and a rear axle shown "
-                  "together, each with a side-view instant centre or arms parallel in the "
+        return tr("Nothing to plot: the pitch center needs a front and a rear axle shown "
+                  "together, each with a side-view instant center or arms parallel in the "
                   "side view.");
     if (m_measure == SweepMeasure::Ackermann)
         return tr("Nothing to plot: Ackermann needs both wheels of an axle, and a second axle "
