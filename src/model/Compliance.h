@@ -84,6 +84,16 @@ struct CompliantAxle {
     AxleLoads loads;
 };
 
+/// The axle whose suspension stands in @p poses, on tyres that give way under
+/// what it carries there: no wheel moves, and each contact patch goes up onto the
+/// road its tyre is squashed against. For a travel stated at the wheel; one
+/// stated at the road is @ref solveCompliantAxle's.
+///
+/// Loads come back invalid when the rates do not allow it, or a side of @p poses
+/// did not assemble.
+CompliantAxle squashTyresUnder(const AxleSides& sides, const AxleRates& rates,
+                               const AxlePoses& poses, double rackTravel);
+
 /// Pose an axle whose road has risen by @p groundRise under each contact patch,
 /// measured from the body, with the tyres giving way.
 ///

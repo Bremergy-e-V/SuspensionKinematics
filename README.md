@@ -542,10 +542,11 @@ plots what is carried: **Spring force change**, **Anti-roll bar torque**, **Whee
 load change** and **Tyre deflection**, all as changes from the design position,
 which is the car at its static ride height.
 
-**Include tyre stiffness**, in the sweep parameters, lets the tyres give way. The
-sweep's input is then the body against the *road* -- a bump raises the road under
-both contact patches, a roll tilts it -- and springs, bar and tyres share that
-movement out, so the wheel travel is a result rather than the input. With it off,
+**Include tyre stiffness**, in the sweep parameters, lets the tyres give way. A
+bump is still the travel of the *wheels*, so camber, toe and the installation ratio
+come out the same with it on; what the tyres are squashed by comes on top, and the
+roll center is measured from the road they then stand on. A roll tilts the road, and
+springs, bar and tyres share that out, so the wheel travel is a result. With it off,
 or on an axle with no rates, every sweep is the purely kinematic one it always
 was. A roll is still a pure roll at a fixed ride height: the body does not heave
 to keep the axle's total load constant.

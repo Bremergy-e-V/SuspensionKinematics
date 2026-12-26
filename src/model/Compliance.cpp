@@ -224,6 +224,16 @@ void settleOnRoad(const CornerSolver& solver, double deflection, CornerPose* pos
         if (point.name == name) point.position.z += deflection;
 }
 
+/// Put the axle in @p result down on tyres squashed by @p deflection, carrying
+/// what @p springing says.
+void standOnTyres(const AxleSides& sides, const AxleRates& rates, const AxleSpringing& springing,
+                  const SidePair& deflection, CompliantAxle* result)
+{
+    result->loads = loadsOf(springing, rates, deflection);
+    if (sides.left) settleOnRoad(*sides.left, deflection.left, &result->poses.left);
+    if (sides.right) settleOnRoad(*sides.right, deflection.right, &result->poses.right);
+}
+
 void failToSettle(const AxleSides& sides, AxlePoses* poses)
 {
     const QString reason = tr("The springs and the tyres did not settle at that position.");
@@ -242,6 +252,21 @@ AxleLoads suspensionLoads(const AxleSides& sides, const AxleRates& rates, const 
 {
     if (!rates.hasSpring() || !everySideAssembled(sides, poses)) return AxleLoads{};
     return loadsOf(axleSpringing(sides, rates, poses, rackTravel), rates, SidePair{});
+}
+
+CompliantAxle squashTyresUnder(const AxleSides& sides, const AxleRates& rates,
+                               const AxlePoses& poses, double rackTravel)
+{
+    CompliantAxle result;
+    result.poses = poses;
+    if (!rates.hasSpring() || !rates.hasTyre() || !everySideAssembled(sides, poses)) return result;
+    const AxleSpringing springing = axleSpringing(sides, rates, poses, rackTravel);
+    if (!springing.valid) return result;
+
+    const SidePair deflection{ springing.patchForce.left / rates.tyreRate,
+                               springing.patchForce.right / rates.tyreRate };
+    standOnTyres(sides, rates, springing, deflection, &result);
+    return result;
 }
 
 CompliantAxle solveCompliantAxle(const AxleSides& sides, const AxleRates& rates,
@@ -278,9 +303,7 @@ CompliantAxle solveCompliantAxle(const AxleSides& sides, const AxleRates& rates,
     }
 
     const SidePair deflection{ groundRise.left - rise.left, groundRise.right - rise.right };
-    result.loads = loadsOf(springing, rates, deflection);
-    if (sides.left) settleOnRoad(*sides.left, deflection.left, &result.poses.left);
-    if (sides.right) settleOnRoad(*sides.right, deflection.right, &result.poses.right);
+    standOnTyres(sides, rates, springing, deflection, &result);
     return result;
 }
 

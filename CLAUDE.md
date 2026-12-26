@@ -968,14 +968,18 @@ corner token, beside `alignment` and for the same reason. They are **not** in
 - With rates an axle's bump and roll samples carry `AxleSample::loads` whether
   or not the tyres give way; `SweepResult::hasLoads` is what adds the CSV
   columns, so a sheet of an axle without rates is byte for byte what it was.
-- **`SweepSpec::tyreCompliance` changes what the input means.** It is then the
-  body against the *road*: `solveCompliantAxle()` shares the road's rise out
-  between suspension and tyre until each patch carries what its tyre's
-  deflection makes. Wheel travel is a result, and a bump's axis is labelled
-  "Body travel to road" (`sweepInputLabel()`, `SweepResult::tyresDeflect`). Off,
-  or on an axle without rates, the old path runs untouched -- the compliant one
-  is a separate walk (`walkCompliant()`), because the bar makes it solve both
-  sides of a sample together where the rigid one solves each side on its own.
+- **`SweepSpec::tyreCompliance` never changes what the input means.** A bump is
+  the *wheels'* travel, tyres or none: `squashTyresUnder()` leaves the wheels where
+  they are and puts the tyre's deflection on top, so the sweep parameters' travel
+  and the motion ratio over it are the same with the box ticked. Until 2026-12-26 a
+  bump was then the body against the road, and 33 mm asked for moved the wheel 23.
+  Do not bring that back. A roll is an angle of the body to the *road* either way:
+  `solveCompliantAxle()` shares the road's rise out between suspension and tyre
+  until each patch carries what its tyre's deflection makes, and wheel travel is a
+  result. Off, or on an axle without rates, the old path runs untouched -- the
+  compliant one is a separate walk (`walkCompliant()`), because the bar makes it
+  solve both sides of a sample together where the rigid one solves each side on
+  its own.
 - The returned pose is the suspension's, with its contact patch moved up by the
   deflection onto the road (`settleOnRoad()`), so the roll centre is measured
   from where the tyre actually stands. Camber, toe, scrub and the rest are the

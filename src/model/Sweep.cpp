@@ -49,10 +49,10 @@ QString sweepInputUnit(SweepKind kind)
     return kind == SweepKind::Roll ? QStringLiteral("deg") : QStringLiteral("mm");
 }
 
-QString sweepInputLabel(SweepKind kind, bool tyresDeflect)
+QString sweepInputLabel(SweepKind kind)
 {
     switch (kind) {
-    case SweepKind::Bump: return tyresDeflect ? tr("Body travel to road") : tr("Wheel travel");
+    case SweepKind::Bump: return tr("Wheel travel");
     case SweepKind::Roll: return tr("Body roll");
     case SweepKind::Steer: return tr("Rack travel");
     }
@@ -591,16 +591,40 @@ bool carriesLoads(const AxleSolver& axle, SweepKind kind)
     return kind != SweepKind::Steer && axle.rates() && axle.rates()->hasSpring();
 }
 
-/// How far the road has risen under @p solver's contact patch, against the
-/// body, at @p input of a bump or a roll.
-double groundRiseFor(const CornerSolver& solver, SweepKind kind, double input)
-{
-    return kind == SweepKind::Roll ? rolledGroundRise(solver, input) : input;
-}
-
 bool everySideAssembled(const AxleSolver& axle, const AxleSample& sample)
 {
     return (!axle.left() || sample.left.valid) && (!axle.right() || sample.right.valid);
+}
+
+/// The axle with both wheels @p travel up, and its tyres squashed by what that
+/// takes. The travel is the wheels' own, tyres or none, so a bump goes through
+/// the same positions -- and the same motion ratios -- either way.
+CompliantAxle compliantBump(const AxleSolver& axle, double travel, double rackTravel,
+                            const AxlePoses* previous)
+{
+    AxlePoses poses;
+    if (axle.left())
+        poses.left =
+            axle.left()->poseAtWheelTravel(travel, rackTravel, previous ? &previous->left : nullptr);
+    if (axle.right())
+        poses.right = axle.right()->poseAtWheelTravel(travel, rackTravel,
+                                                      previous ? &previous->right : nullptr);
+    return squashTyresUnder(sidesOf(axle), *axle.rates(), poses, rackTravel);
+}
+
+/// The axle with the road tilted @p degrees under it, springs, bar and tyres
+/// sharing out what that lifts and drops.
+CompliantAxle compliantRoll(const AxleSolver& axle, double degrees, double rackTravel,
+                            const AxlePoses* previous)
+{
+    SidePair groundRise;
+    if (axle.left()) groundRise.left = rolledGroundRise(*axle.left(), degrees);
+    if (axle.right()) groundRise.right = rolledGroundRise(*axle.right(), degrees);
+    CompliantAxle settled =
+        solveCompliantAxle(sidesOf(axle), *axle.rates(), groundRise, rackTravel, previous);
+    for (CornerPose* pose : { &settled.poses.left, &settled.poses.right })
+        if (pose->valid) pose->camberToGround = camberToRolledGround(*pose, degrees);
+    return settled;
 }
 
 /// Both sides of @p sample posed at its own input with the tyres giving way,
@@ -608,21 +632,14 @@ bool everySideAssembled(const AxleSolver& axle, const AxleSample& sample)
 void poseCompliantSample(const AxleSolver& axle, SweepKind kind, double rackTravel,
                          const AxleSample* previous, AxleSample* sample)
 {
-    const AxleSides sides = sidesOf(axle);
-    SidePair groundRise;
-    if (sides.left) groundRise.left = groundRiseFor(*sides.left, kind, sample->input);
-    if (sides.right) groundRise.right = groundRiseFor(*sides.right, kind, sample->input);
-
     AxlePoses neighbour;
     if (previous) neighbour = AxlePoses{ previous->left, previous->right };
-    CompliantAxle settled = solveCompliantAxle(sides, *axle.rates(), groundRise, rackTravel,
-                                               previous ? &neighbour : nullptr);
+    const auto poseAxle = kind == SweepKind::Roll ? compliantRoll : compliantBump;
+    CompliantAxle settled =
+        poseAxle(axle, sample->input, rackTravel, previous ? &neighbour : nullptr);
     sample->left = std::move(settled.poses.left);
     sample->right = std::move(settled.poses.right);
     sample->loads = settled.loads;
-    if (kind != SweepKind::Roll) return;
-    for (CornerPose* pose : { &sample->left, &sample->right })
-        if (pose->valid) pose->camberToGround = camberToRolledGround(*pose, sample->input);
 }
 
 /// Walk @p samples from @p first to @p last with the tyres giving way, each
@@ -969,7 +986,6 @@ SweepResult runSweep(const AxleSolver& axle, const SweepSpec& spec)
     };
     const bool compliant = deflectsTyres(axle, bounded.kind, bounded.tyreCompliance);
     result.hasLoads = carriesLoads(axle, bounded.kind);
-    result.tyresDeflect = compliant;
     if (compliant) {
         walkCompliant(axle, bounded, middle, steps - 1, 1, &result.samples);
         walkCompliant(axle, bounded, middle, 0, -1, &result.samples);
@@ -1520,7 +1536,7 @@ QByteArray sweepsToCsv(const std::vector<SweepResult>& results, SweepSides sides
             return a->samples.size() < b->samples.size();
         });
 
-    QByteArray csv = sweepInputLabel(longest->kind, longest->tyresDeflect).toUtf8() + " ["
+    QByteArray csv = sweepInputLabel(longest->kind).toUtf8() + " ["
                      + sweepInputUnit(longest->kind).toUtf8() + "]";
     for (const SweepResult* result : swept) {
         const QByteArray prefix = several ? csvAxlePrefix(*result) : QByteArray();
@@ -1547,7 +1563,7 @@ QByteArray sweepToCsv(const SweepResult& result)
     QByteArray csv;
     const QByteArray unit = sweepInputUnit(result.kind).toUtf8();
 
-    csv += sweepInputLabel(result.kind, result.tyresDeflect).toUtf8() + " [" + unit + "]";
+    csv += sweepInputLabel(result.kind).toUtf8() + " [" + unit + "]";
     csv += csvSideHeader(QByteArray(), "left");
     csv += csvSideHeader(QByteArray(), "right");
     csv += csvAxleHeader(QByteArray());

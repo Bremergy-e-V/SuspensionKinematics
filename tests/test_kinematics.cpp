@@ -409,7 +409,8 @@ private slots:
     // ---- springs, bar and tyres ----------------------------------------
 
     void tyresThatDoNotGiveLeaveARollSweepAsItWas();
-    void aBumpIsSharedBetweenTheSpringAndTheTyre();
+    void aBumpIsWheelTravelWithTheTyreOnTop();
+    void theTyresLeaveABumpsKinematicsAlone();
     void everyPatchCarriesWhatItsTyreMakes();
     void theBarDoesNothingInBumpAndStiffensRoll();
     void onePositionSettlesWhereTheSweepDoes();
@@ -2375,7 +2376,7 @@ void TestKinematics::tyresThatDoNotGiveLeaveARollSweepAsItWas()
     }
 }
 
-void TestKinematics::aBumpIsSharedBetweenTheSpringAndTheTyre()
+void TestKinematics::aBumpIsWheelTravelWithTheTyreOnTop()
 {
     const AxleRates rates = sprungRates();
     const SweepResult sweep = compliantSweep(sprungAxle(rates), SweepKind::Bump, 5.0);
@@ -2384,25 +2385,57 @@ void TestKinematics::aBumpIsSharedBetweenTheSpringAndTheTyre()
     const AxleSample& top = sweep.samples.back();
     QVERIFY(top.left.valid && top.loads.valid);
     QCOMPARE(top.input, 5.0);
+    // The wheel goes as far as was asked, not what the tyre leaves of it.
+    QVERIFY(std::abs(top.left.wheelTravel - top.input) < 1e-6);
 
-    // Two springs in series: the wheel's own rate is the spring's through the
-    // installation ratio twice, and the road's rise is split in proportion.
+    // The tyre is squashed by the wheel's own rate -- the spring's through the
+    // installation ratio twice -- against its own.
     const double ratio = top.leftInstallationRatio;
     QVERIFY(ratio > 0.1);
-    const double wheelRate = rates.springRate * ratio * ratio;
-    const double expected = top.input * wheelRate / (wheelRate + rates.tyreRate);
+    const double expected = top.input * rates.springRate * ratio * ratio / rates.tyreRate;
     QVERIFY(top.loads.leftTyreDeflection > 0.0);
-    QVERIFY(std::abs(top.loads.leftTyreDeflection - expected) < 0.03 * expected);
+    QVERIFY(std::abs(top.loads.leftTyreDeflection - expected) < 0.05 * expected);
 
-    // What the tyre did not take, the suspension travelled -- and no more.
-    QVERIFY(top.left.wheelTravel < top.input);
-    QVERIFY(std::abs(top.left.wheelTravel + top.loads.leftTyreDeflection - top.input) < 0.05);
-    // The patch is drawn on the road, which is where the input put it.
-    QVERIFY(std::abs(top.left.contactPatchRise - top.input) < 1e-9);
+    // The patch is drawn on the road, which is that much further up.
+    const SweepResult rigid = bumpSweep(sprungAxle(rates));
+    const AxleSample* same = rigid.nearest(5.0);
+    QVERIFY(same && std::abs(same->input - 5.0) < 1e-9);
+    QVERIFY(std::abs(top.left.contactPatchRise - same->left.contactPatchRise
+                     - top.loads.leftTyreDeflection)
+            < 1e-6);
     // A bump loads both wheels alike, and unloads them in rebound.
     QVERIFY(std::abs(top.loads.leftWheelLoad - top.loads.rightWheelLoad) < 1e-3);
     QVERIFY(top.loads.leftSpringForce > 0.0);
     QVERIFY(sweep.samples.front().loads.leftWheelLoad < 0.0);
+}
+
+void TestKinematics::theTyresLeaveABumpsKinematicsAlone()
+{
+    SweepSpec spec;
+    spec.kind = SweepKind::Bump;
+    spec.from = -17.0;
+    spec.to = 33.0;
+    spec.steps = 51;
+    const AxleSolver axle = sprungAxle(sprungRates());
+    const SweepResult rigid = runSweep(axle, spec);
+    spec.tyreCompliance = true;
+    const SweepResult soft = runSweep(axle, spec);
+
+    QCOMPARE(soft.samples.size(), rigid.samples.size());
+    for (std::size_t i = 0; i < rigid.samples.size(); ++i) {
+        const AxleSample& a = rigid.samples[i];
+        const AxleSample& b = soft.samples[i];
+        QVERIFY(a.left.valid && b.left.valid);
+        QVERIFY(std::abs(b.left.wheelTravel - a.left.wheelTravel) < 1e-6);
+        QVERIFY(std::abs(b.left.camber - a.left.camber) < 1e-6);
+        QVERIFY(std::abs(b.left.toe - a.left.toe) < 1e-6);
+        QVERIFY(std::abs(b.left.damperTravel - a.left.damperTravel) < 1e-6);
+        QVERIFY(std::abs(b.leftInstallationRatio - a.leftInstallationRatio) < 1e-6);
+        QVERIFY(std::abs(b.loads.leftWheelLoad - a.loads.leftWheelLoad) < 1e-3);
+    }
+    // The one position the viewport shows is the same one.
+    const AxleSample alone = sampleAxleAt(axle, SweepKind::Bump, 33.0, 0.0, true);
+    QVERIFY(std::abs(alone.left.wheelTravel - 33.0) < 1e-6);
 }
 
 void TestKinematics::everyPatchCarriesWhatItsTyreMakes()

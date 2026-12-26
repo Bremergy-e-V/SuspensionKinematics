@@ -27,9 +27,8 @@ QString sweepKindToString(SweepKind kind);
 SweepKind sweepKindFromString(const QString& text, SweepKind fallback = SweepKind::Bump);
 /// The unit the input is in, for an axis label.
 QString sweepInputUnit(SweepKind kind);
-/// What the input is called. With the tyres giving way a bump is no longer the
-/// wheel's travel -- that is then a result -- but the body's against the road.
-QString sweepInputLabel(SweepKind kind, bool tyresDeflect = false);
+/// What the input is called.
+QString sweepInputLabel(SweepKind kind);
 
 /// What a corner is made of, when the project says: the template, for which
 /// points belong to which corner and which parts give, and the configuration,
@@ -192,10 +191,10 @@ struct SweepSpec {
     /// Held constant through a bump or roll sweep, so bump steer can be looked
     /// at on a wheel that is already turned.
     double rackTravel = 0.0;
-    /// Let the tyres give way. A bump or a roll is then the body against the
-    /// *road* -- the road rises under both contact patches, or tilts under them
-    /// -- and the suspension travels only as far as its springs, its bar and
-    /// its tyres share that out. It takes an axle with rates
+    /// Let the tyres give way. A bump is still the travel of the *wheels*, and
+    /// how far the tyres are squashed on top is a result. A roll tilts the road
+    /// under the contact patches, and the suspension travels only as far as its
+    /// springs, its bar and its tyres share that out. It takes an axle with rates
     /// (@ref AxleSolver::canDeflectTyres); any other is swept rigid as before.
     bool tyreCompliance = false;
 
@@ -328,9 +327,6 @@ struct SweepResult {
     /// The axle has rates, so its samples carry loads and a CSV of it has the
     /// columns for them.
     bool hasLoads = false;
-    /// The tyres gave way in this sweep, so its input is the body against the
-    /// road rather than against the wheel.
-    bool tyresDeflect = false;
 
     bool isEmpty() const { return samples.empty(); }
     /// The sample nearest @p input, or nothing when there are none.

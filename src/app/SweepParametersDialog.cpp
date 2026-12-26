@@ -120,9 +120,10 @@ SweepParametersDialog::SweepParametersDialog(QWidget* parent) : QDialog(parent)
     commonForm->addRow(QString(), m_allAxles);
     m_tyreCompliance = new QCheckBox(tr("Include tyre stiffness"), this);
     m_tyreCompliance->setToolTip(
-        tr("Let the tyres give way. A bump or a roll is then the body against the road, and "
-           "the suspension travels only as far as its springs, its anti-roll bar and its "
-           "tyres share that out. It takes an axle whose rates are stated, in Linkage > "
+        tr("Let the tyres give way. A bump is still the travel of the wheels; how far the "
+           "tyres are squashed comes on top, as Tyre deflection. In a roll the suspension "
+           "travels only as far as its springs, its anti-roll bar and its tyres share the "
+           "roll out. It takes an axle whose rates are stated, in Linkage > "
            "Springs and Tyres; any other is swept with rigid tyres."));
     commonForm->addRow(QString(), m_tyreCompliance);
     layout->addWidget(commonGroup);
